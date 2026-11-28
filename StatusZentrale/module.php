@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../libs/TileFont.php';
+require_once __DIR__ . '/../libs/TileCore.php';
+require_once __DIR__ . '/../libs/Notify.php';
 
 /**
  * Status-Zentrale: zeigt den Zustand aller Lichter im Haus, nach Räumen sortiert.
@@ -11,12 +13,15 @@ require_once __DIR__ . '/../libs/TileFont.php';
 class StatusZentrale extends IPSModule
 {
     use TileFont;
+    use TileCore;
+    use Notify;
 
     private const LAMP_LIST = '{4E8B2D17-6C3A-4A90-B5F1-92D7E0C4A622}';   // Modul LampenListe
 
     public function Create()
     {
         parent::Create();
+        $this->tileRegister();
         $this->RegisterPropertyBoolean('AutoLists', true);
         $this->RegisterPropertyString('Lists', '[]');      // [{InstanceID, Room, Hide}]
         $this->RegisterPropertyString('Extra', '[]');      // [{Name, Room, VariableID}]
@@ -25,6 +30,9 @@ class StatusZentrale extends IPSModule
         $this->RegisterPropertyInteger('PollMinutes', 0);   // Status regelmäßig abfragen, 0 = aus
         $this->RegisterAttributeString('Watched', '[]');
         $this->RegisterTimer('Refresh', 0, 'IPS_RequestAction($_IPS["TARGET"], "refresh", 0);');
+        // für Automationen (z. B. „Haus verlassen“, Abwesenheit): wie viele Lichter an, ist irgendwo Licht an
+        $this->RegisterVariableInteger('OnCount', 'Lichter an (Anzahl)', '', 1);
+        $this->RegisterVariableBoolean('AnyOn', 'Licht an', '~Switch', 2);
         $this->SetVisualizationType(1);
     }
 
@@ -58,7 +66,7 @@ class StatusZentrale extends IPSModule
         foreach ($this->lampLists(true) as $id) {
             $lists[] = IPS_GetName($id) . ' (' . $id . ')';
         }
-        return json_encode([
+        return $this->tileJson([
             'status'   => [['code' => 102, 'icon' => 'active', 'caption' => 'Aktiv']],
             'elements' => [
                 ['type' => 'CheckBox', 'name' => 'AutoLists', 'caption' => 'Alle Lampen-Listen automatisch einbeziehen'],
@@ -98,6 +106,9 @@ class StatusZentrale extends IPSModule
      */
     public function RequestAction($Ident, $Value)
     {
+        if ($this->tileAction((string)$Ident, $Value)) {
+            return;
+        }
         switch ($Ident) {
             case 'refresh':
                 $this->watch();
@@ -355,7 +366,9 @@ class StatusZentrale extends IPSModule
                 $unknown += $l['on'] === null ? 1 : 0;
             }
         }
-        return json_encode([
+        $this->setIfChanged('OnCount', $on);
+        $this->setIfChanged('AnyOn', $on > 0);
+        return $this->tileJson([
             'rooms'   => $rooms,
             'total'   => $total,
             'on'      => $on,
@@ -367,8 +380,4 @@ class StatusZentrale extends IPSModule
         ]);
     }
 
-    private function push(): void
-    {
-        $this->UpdateVisualizationValue($this->buildState());
-    }
 }

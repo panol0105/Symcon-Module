@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../libs/TileFont.php';
+require_once __DIR__ . '/../libs/TileCore.php';
 
 require_once __DIR__ . '/../libs/KnxAuto.php';
 
@@ -9,6 +10,7 @@ class LampenListe extends IPSModule
 {
     use KnxAuto;
     use TileFont;
+    use TileCore;
 
     // Funktion => [Variablen-Spalte, Name, KNX-DPT-Modul, Dimension]
     private const FUNCS = [
@@ -21,6 +23,7 @@ class LampenListe extends IPSModule
     public function Create()
     {
         parent::Create();
+        $this->tileRegister();
         $this->RegisterPropertyString('Lamps', '[]');
         $this->RegisterPropertyInteger('KnxGateway', 0);
         $this->RegisterAttributeString('KnxHash', '');
@@ -61,7 +64,7 @@ class LampenListe extends IPSModule
                 }
             }
         }
-        $this->UpdateVisualizationValue($this->buildState());
+        $this->push();
     }
 
     public function MessageSink($TimeStamp, $SenderID, $Message, $Data)
@@ -71,7 +74,7 @@ class LampenListe extends IPSModule
             return;
         }
         if ($Message == VM_UPDATE) {
-            $this->UpdateVisualizationValue($this->buildState());
+            $this->push();
         }
     }
 
@@ -96,6 +99,9 @@ class LampenListe extends IPSModule
     // Ident-Format: "typ_index", z. B. "dim_2"
     public function RequestAction($Ident, $Value)
     {
+        if ($this->tileAction((string)$Ident, $Value)) {
+            return;
+        }
         [$type, $idx] = explode('_', $Ident);
         $lamps = $this->getLamps();
         if (!isset($lamps[(int)$idx])) {
@@ -325,6 +331,6 @@ class LampenListe extends IPSModule
             }
             $out[] = $e;
         }
-        return json_encode($out);
+        return $this->tileJson($out);
     }
 }

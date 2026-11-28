@@ -22,6 +22,9 @@ class KlimaFBH extends KlimaBase
 
     public function RequestAction($Ident, $Value)
     {
+        if ($this->tileAction((string)$Ident, $Value)) {
+            return;
+        }
         if ($this->fbhAction((string)$Ident, $Value)) {
             $this->push();
             return;
@@ -84,6 +87,6 @@ class KlimaFBH extends KlimaBase
 
     protected function buildState(): string
     {
-        return json_encode(array_merge(json_decode(parent::buildState(), true), $this->fbhState()));
+        return $this->tileJson(array_merge(json_decode(parent::buildState(), true) ?: [], $this->fbhState()));
     }
 }

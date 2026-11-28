@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../libs/KnxAuto.php';
 require_once __DIR__ . '/../libs/TileFont.php';
+require_once __DIR__ . '/../libs/TileCore.php';
 require_once __DIR__ . '/../libs/ListPart.php';
 
 /**
@@ -12,6 +13,7 @@ class Steckdosen extends IPSModule
 {
     use KnxAuto;
     use TileFont;
+    use TileCore;
     use ListPart;
 
     protected function listRoles(): array
@@ -27,6 +29,7 @@ class Steckdosen extends IPSModule
     public function Create()
     {
         parent::Create();
+        $this->tileRegister();
         $this->RegisterPropertyString('Items', '[]');
         $this->RegisterPropertyInteger('KnxGateway', 0);
         $this->RegisterAttributeString('KnxHash', '');
@@ -52,7 +55,7 @@ class Steckdosen extends IPSModule
 
     public function GetConfigurationForm()
     {
-        return json_encode([
+        return $this->tileJson([
             'status'   => $this->listStatusCodes(),
             'elements' => [
                 ['type' => 'ExpansionPanel', 'caption' => 'KNX-Gruppenadressen', 'expanded' => true, 'items' => $this->knxGatewayElements()],
@@ -84,6 +87,9 @@ class Steckdosen extends IPSModule
     // Ident: "sw_3" (Wert true/false), "all_off"
     public function RequestAction($Ident, $Value)
     {
+        if ($this->tileAction((string)$Ident, $Value)) {
+            return;
+        }
         if ($Ident === 'check') {
             $this->listRefreshMissing();
             return;
@@ -139,11 +145,7 @@ class Steckdosen extends IPSModule
                 'confirm' => !empty($it['Confirm'])
             ];
         }
-        return json_encode(['items' => $out, 'total' => $total === null ? null : round($total, 1), 'missing' => $this->listMissing()]);
+        return $this->tileJson(['items' => $out, 'total' => $total === null ? null : round($total, 1), 'missing' => $this->listMissing()]);
     }
 
-    private function push(): void
-    {
-        $this->UpdateVisualizationValue($this->buildState());
-    }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../libs/KnxAuto.php';
 require_once __DIR__ . '/../libs/ListPart.php';
 require_once __DIR__ . '/../libs/TileFont.php';
+require_once __DIR__ . '/../libs/TileCore.php';
 
 /**
  * Bewegungsmelder: schaltet bei Bewegung eine Szene (Symcon-Szenensteuerung) oder Lampen (aus Lampen-Listen).
@@ -18,6 +19,7 @@ class Bewegungsmelder extends IPSModule
     use KnxAuto;
     use ListPart;
     use TileFont;
+    use TileCore;
 
     private const LAMP_LIST = '{4E8B2D17-6C3A-4A90-B5F1-92D7E0C4A622}';
     private const MAX_RULES = 8;
@@ -34,7 +36,11 @@ class Bewegungsmelder extends IPSModule
     public function Create()
     {
         parent::Create();
+        $this->tileRegister();
         $this->RegisterPropertyString('Items', '[]');
+        $this->RegisterPropertyInteger('LampScope', 0);      // 0 = ein Raum, 1 = mehrere Räume, 2 = alle Lampen
+        $this->RegisterPropertyInteger('Room', 0);           // Lampen-Liste des Raums (0 = aus derselben Kategorie)
+        $this->RegisterPropertyString('Rooms', '[]');        // Lampen-Listen mehrerer Räume [{InstanceID}]
         $this->RegisterPropertyInteger('KnxGateway', 0);
         $this->RegisterPropertyInteger('LuxThreshold', 30);
         $this->RegisterPropertyBoolean('PulseOnly', false);
@@ -68,6 +74,7 @@ class Bewegungsmelder extends IPSModule
     public function ApplyChanges()
     {
         parent::ApplyChanges();
+        $this->SetBuffer('Choices', '');
         $this->listApply();
         if (IPS_GetKernelRunlevel() !== KR_READY) {
             return;
@@ -77,6 +84,11 @@ class Bewegungsmelder extends IPSModule
         }
         $this->updateMotionVar();
         $this->SetValue('Locked', $this->isLocked());
+        // nach einem Neustart: was der Melder eingeschaltet hat, geht nach der Nachlaufzeit wieder aus
+        $a = $this->active();
+        if ($a && !$this->isLocked() && !$this->motionNow() && (int)$this->GetBuffer('OffAt') === 0) {
+            $this->startOffTimer($a['after']);
+        }
         $this->push();
     }
 
@@ -99,10 +111,24 @@ class Bewegungsmelder extends IPSModule
 
     public function GetConfigurationForm()
     {
-        return json_encode([
+        $scope = $this->ReadPropertyInteger('LampScope');
+        return $this->tileJson([
             'status'   => array_merge($this->listStatusCodes(), [['code' => 203, 'icon' => 'inactive', 'caption' => 'Bitte mindestens einen Bewegungsmelder eintragen']]),
             'elements' => [
                 ['type' => 'ExpansionPanel', 'caption' => 'KNX-Gruppenadressen', 'items' => $this->knxGatewayElements()],
+                ['type' => 'Select', 'name' => 'LampScope', 'caption' => 'Welche Lampen kann dieser Melder schalten?',
+                 'onChange' => 'IPS_RequestAction($id, "scopeForm", $LampScope);', 'options' => [
+                    ['caption' => 'Lampen eines Raums', 'value' => 0],
+                    ['caption' => 'Lampen mehrerer Räume', 'value' => 1],
+                    ['caption' => 'Alle Lampen', 'value' => 2]
+                 ]],
+                ['type' => 'SelectInstance', 'name' => 'Room', 'caption' => 'Raum (Lampen-Liste; leer = aus derselben Kategorie wie dieser Melder)',
+                 'validModules' => [self::LAMP_LIST], 'width' => '420px', 'visible' => $scope === 0],
+                ['type' => 'List', 'name' => 'Rooms', 'caption' => 'Räume (Lampen-Listen)', 'visible' => $scope === 1,
+                 'add' => true, 'delete' => true, 'rowCount' => 4, 'columns' => [
+                    ['caption' => 'Lampen-Liste', 'name' => 'InstanceID', 'width' => 'auto', 'add' => 0, 'edit' => ['type' => 'SelectInstance', 'validModules' => [self::LAMP_LIST]]]
+                 ]],
+                ['type' => 'Label', 'name' => 'RoomInfo', 'caption' => $this->roomInfo()],
                 ['type' => 'List', 'name' => 'Items', 'caption' => 'Bewegungsmelder dieses Bereichs (Bewegung von einem genügt)',
                  'add' => true, 'delete' => true, 'changeOrder' => true, 'rowCount' => 5, 'columns' => [
                     ['caption' => 'Name', 'name' => 'Name', 'width' => '160px', 'add' => 'Melder', 'edit' => ['type' => 'ValidationTextBox']],
@@ -127,6 +153,7 @@ class Bewegungsmelder extends IPSModule
 
     public function GetVisualizationTile()
     {
+        $this->SetBuffer('Choices', '');     // beim Öffnen der Kachel immer die aktuelle Auswahl
         $html = file_get_contents(__DIR__ . '/module.html');
         return $this->tileFontCss() . $html . '<script>handleMessage(' . json_encode($this->buildState()) . ');</script>';
     }
@@ -137,6 +164,9 @@ class Bewegungsmelder extends IPSModule
      */
     public function RequestAction($Ident, $Value)
     {
+        if ($this->tileAction((string)$Ident, $Value)) {
+            return;
+        }
         switch ($Ident) {
             case 'Locked':
                 $this->Lock($Value ? -1 : 0);
@@ -155,6 +185,12 @@ class Bewegungsmelder extends IPSModule
                 return;
             case 'query':
                 $this->listRequestStatus();
+                return;
+            case 'scopeForm':
+                // Formular: nur die passenden Felder zeigen (gilt erst nach „Übernehmen“)
+                $this->UpdateFormField('Room', 'visible', (int)$Value === 0);
+                $this->UpdateFormField('Rooms', 'visible', (int)$Value === 1);
+                $this->UpdateFormField('RoomInfo', 'caption', 'Nach „Übernehmen“ wird die Auswahl angezeigt.');
                 return;
         }
         throw new Exception('Ungültiger Ident: ' . $Ident);
@@ -462,11 +498,16 @@ class Bewegungsmelder extends IPSModule
 
     // ---------- Szenen und Lampen ----------
 
-    // Szenensteuerungen: Instanzen mit Szenen-Variablen „SceneN“ (Profil SZS.SceneControl)
+    /**
+     * Szenensteuerungen: Instanzen mit Szenen-Variablen „SceneN“.
+     * Erkannt am Modulnamen (Szenensteuerung / Scene Control) oder – falls der anders lautet – am Profil SZS.SceneControl.
+     */
     private function sceneControls(): array
     {
         $out = [];
         foreach (IPS_GetInstanceList() as $iid) {
+            $mid = IPS_GetInstance($iid)['ModuleInfo']['ModuleID'] ?? '';
+            $byName = (bool)preg_match('/szene|scene/i', (string)(@IPS_GetModule($mid)['ModuleName'] ?? ''));
             $scenes = [];
             foreach (IPS_GetChildrenIDs($iid) as $c) {
                 $o = IPS_GetObject($c);
@@ -474,7 +515,7 @@ class Bewegungsmelder extends IPSModule
                     continue;
                 }
                 $v = IPS_GetVariable($c);
-                if (($v['VariableCustomProfile'] ?: $v['VariableProfile']) !== 'SZS.SceneControl') {
+                if (!$byName && ($v['VariableCustomProfile'] ?: $v['VariableProfile']) !== 'SZS.SceneControl') {
                     continue;
                 }
                 $scenes[] = ['n' => (int)$m[1], 'name' => IPS_GetName($c)];
@@ -519,14 +560,63 @@ class Bewegungsmelder extends IPSModule
         return [(int)($m[1] ?? 0), (int)($m[2] ?? 0)];
     }
 
-    // alle Lampen aller Lampen-Listen: Schlüssel => {name, room, on, dimmable}
+    /**
+     * Lampen-Listen, die dieser Melder schalten darf: [IDs, Art]
+     * Art: „room“ (ein Raum, gewählt), „auto“ (ein Raum, aus derselben Kategorie), „rooms“ (mehrere Räume),
+     *      „all“ (alle Lampen), „none“ (Raum gewünscht, aber nichts gefunden)
+     */
+    private function roomLists(): array
+    {
+        $all = IPS_GetInstanceListByModuleID(self::LAMP_LIST);
+        $listed = [];
+        foreach (json_decode($this->ReadPropertyString('Rooms'), true) ?: [] as $row) {
+            $id = (int)($row['InstanceID'] ?? 0);
+            if (in_array($id, $all, true) && !in_array($id, $listed, true)) {
+                $listed[] = $id;
+            }
+        }
+        switch ($this->ReadPropertyInteger('LampScope')) {
+            case 2:
+                return [$all, 'all'];
+            case 1:
+                return [$listed, 'rooms'];
+        }
+        $room = $this->ReadPropertyInteger('Room');
+        if (in_array($room, $all, true)) {
+            return [[$room], 'room'];
+        }
+        if ($listed) {
+            return [$listed, 'rooms'];      // Übernahme aus Version 3.6 (dort gab es nur die Liste)
+        }
+        $parent = IPS_GetParent($this->InstanceID);
+        $same = $parent > 0 ? array_values(array_filter($all, fn($ll) => IPS_GetParent($ll) === $parent)) : [];
+        return $same ? [$same, 'auto'] : [[], 'none'];
+    }
+
+    private function roomInfo(): string
+    {
+        [$ids, $mode] = $this->roomLists();
+        $names = implode(', ', array_map('IPS_GetName', $ids));
+        switch ($mode) {
+            case 'room':
+            case 'rooms':
+                return $ids ? 'Angeboten werden die Lampen aus: ' . $names : 'Bitte mindestens einen Raum (Lampen-Liste) hinzufügen.';
+            case 'auto':
+                return 'Kein Raum gewählt – automatisch aus derselben Kategorie: ' . $names;
+            case 'all':
+                return $ids ? 'Angeboten werden alle Lampen (' . $names . ').' : 'Noch keine Lampen-Liste angelegt.';
+        }
+        return 'Kein Raum gewählt und keine Lampen-Liste in derselben Kategorie – bitte einen Raum wählen.';
+    }
+
+    // Lampen der Lampen-Listen dieses Raums: Schlüssel => {name, room, on, dimmable}
     private function lightStates(): array
     {
         $out = [];
         if (!function_exists('LL_GetLights')) {
             return $out;
         }
-        foreach (IPS_GetInstanceListByModuleID(self::LAMP_LIST) as $ll) {
+        foreach ($this->roomLists()[0] as $ll) {
             foreach (json_decode((string)@LL_GetLights($ll), true) ?: [] as $l) {
                 $out['L' . $ll . '_' . $l['i']] = ['name' => (string)$l['name'], 'room' => IPS_GetName($ll), 'on' => $l['on'],
                                                    'dimmable' => (bool)($l['dimmable'] ?? false), 'can' => (bool)($l['can'] ?? true)];
@@ -537,20 +627,34 @@ class Bewegungsmelder extends IPSModule
 
     // ---------- Kachel ----------
 
-    private function buildState(): string
+    // Auswahl für die Kachel (Szenen, Lampen je Raum) – 30 s zwischengespeichert, weil Helligkeit und Bewegung oft melden
+    private function choices(): array
     {
+        $c = json_decode($this->GetBuffer('Choices') ?: 'null', true);
+        if (is_array($c) && time() - $c['t'] < 30 && $c['scope'] === $this->ReadPropertyInteger('LampScope') . '|' . $this->ReadPropertyInteger('Room') . '|' . $this->ReadPropertyString('Rooms')) {
+            return $c;
+        }
         $rooms = [];
         foreach ($this->lightStates() as $k => $l) {
             if (!$l['can']) {
                 continue;
             }
             $rooms[$l['room']] ??= ['name' => $l['room'], 'lights' => []];
-            $rooms[$l['room']]['lights'][] = ['k' => $k, 'name' => $l['name'], 'dim' => $l['dimmable'], 'on' => $l['on']];
+            $rooms[$l['room']]['lights'][] = ['k' => $k, 'name' => $l['name'], 'dim' => $l['dimmable']];
         }
+        $c = ['t' => time(), 'scope' => $this->ReadPropertyInteger('LampScope') . '|' . $this->ReadPropertyInteger('Room') . '|' . $this->ReadPropertyString('Rooms'),
+              'rooms' => array_values($rooms), 'scenes' => $this->sceneControls(), 'mode' => $this->roomLists()[1]];
+        $this->SetBuffer('Choices', json_encode($c));
+        return $c;
+    }
+
+    private function buildState(): string
+    {
+        $ch = $this->choices();
         $cur = $this->currentRule();
         $a = $this->active();
         $skipped = json_decode($this->GetBuffer('Skipped') ?: 'null', true);
-        return json_encode([
+        return $this->tileJson([
             'motion'     => $this->motionNow(),
             'detectors'  => count($this->listItems()),
             'lastMotion' => $this->ReadAttributeInteger('LastMotion'),
@@ -563,16 +667,13 @@ class Bewegungsmelder extends IPSModule
             'lux'        => $this->lux(),
             'luxMax'     => $this->ReadPropertyInteger('LuxThreshold'),
             'pulseOnly'  => $this->ReadPropertyBoolean('PulseOnly'),
-            'scenes'     => $this->sceneControls(),
-            'rooms'      => array_values($rooms),
+            'scenes'     => $ch['scenes'],
+            'rooms'      => $ch['rooms'],
+            'roomMode'   => $ch['mode'],
             'now'        => time(),
             'nowMin'     => (int)date('G') * 60 + (int)date('i'),
             'maxRules'   => self::MAX_RULES
         ]);
     }
 
-    private function push(): void
-    {
-        $this->UpdateVisualizationValue($this->buildState());
-    }
 }

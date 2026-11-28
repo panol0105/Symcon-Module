@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../libs/KnxAuto.php';
 require_once __DIR__ . '/../libs/TileFont.php';
+require_once __DIR__ . '/../libs/TileCore.php';
+require_once __DIR__ . '/../libs/Notify.php';
 
 /**
  * FensterTuerTor: Fenster, Türen und Tore in einer Kachel.
@@ -12,6 +14,8 @@ class FensterTuerTor extends IPSModule
 {
     use KnxAuto;
     use TileFont;
+    use TileCore;
+    use Notify;
 
     // Rolle => [GA-Spalte, Variablen-Spalte, Namenszusatz, schreibend]
     private const ROLES = [
@@ -24,10 +28,16 @@ class FensterTuerTor extends IPSModule
     public function Create()
     {
         parent::Create();
+        $this->tileRegister();
         $this->RegisterPropertyString('Items', '[]');
         $this->RegisterPropertyInteger('KnxGateway', 0);
         $this->RegisterAttributeString('KnxHash', '');
         $this->RegisterTimer('Clock', 0, 'IPS_RequestAction($_IPS["TARGET"], "check", 0);');
+        $this->RegisterPropertyInteger('NotifyMinutes', 0);   // Benachrichtigen, wenn länger offen (0 = aus)
+        $this->RegisterPropertyInteger('NotifyVisu', 0);      // Kachel-Visualisierung für die Benachrichtigung
+        // für Automationen (z. B. „Haus verlassen“): wie viele offen, ist irgendetwas offen
+        $this->RegisterVariableInteger('OpenCount', 'Offen (Anzahl)', '', 1);
+        $this->RegisterVariableBoolean('AnyOpen', 'Etwas offen', '~Window', 2);
         $this->SetVisualizationType(1);
     }
 
@@ -84,6 +94,11 @@ class FensterTuerTor extends IPSModule
             'type' => 'ExpansionPanel', 'caption' => 'KNX-Gruppenadressen', 'expanded' => true,
             'items' => $this->knxGatewayElements()
         ]);
+        $form['elements'][] = ['type' => 'ExpansionPanel', 'caption' => 'Benachrichtigung', 'items' => [
+            ['type' => 'NumberSpinner', 'name' => 'NotifyMinutes', 'caption' => 'Benachrichtigen, wenn länger offen als', 'suffix' => 'Minuten (0 = aus)', 'minimum' => 0, 'maximum' => 1440],
+            ['type' => 'SelectInstance', 'name' => 'NotifyVisu', 'caption' => 'Kachel-Visualisierung, die die Benachrichtigung sendet'],
+            ['type' => 'Label', 'caption' => 'Die Benachrichtigung kommt einmal je Öffnung; Tippen darauf öffnet diese Kachel.']
+        ]];
         $form['actions'] = [['type' => 'Button', 'caption' => 'Status vom Gateway abfragen', 'onClick' => 'FTT_RequestStatus($id);']];
         return json_encode($form);
     }
@@ -97,8 +112,12 @@ class FensterTuerTor extends IPSModule
     // Ident: "open_2", "close_0"
     public function RequestAction($Ident, $Value)
     {
+        if ($this->tileAction((string)$Ident, $Value)) {
+            return;
+        }
         if ($Ident === 'check') {
             $this->refreshMissingStatus();
+            $this->checkOpenTooLong();
             $this->push();   // Bewegungsanzeige nach Ablauf der Laufzeit aktualisieren
             return;
         }
@@ -115,6 +134,31 @@ class FensterTuerTor extends IPSModule
         if ($this->send($id, true)) {
             $this->SetBuffer('Cmd_' . $idx, json_encode(['dir' => $dir, 't' => time()]));
             $this->push();
+        }
+    }
+
+    // Benachrichtigung, wenn etwas länger als eingestellt offen ist – einmal je Öffnung
+    private function checkOpenTooLong(): void
+    {
+        $min = $this->ReadPropertyInteger('NotifyMinutes');
+        $visu = $this->ReadPropertyInteger('NotifyVisu');
+        if ($min <= 0 || $visu <= 0) {
+            return;
+        }
+        $state = json_decode($this->buildState(), true);
+        foreach ($state['items'] ?? [] as $e) {
+            $key = 'Notified_' . $e['i'];
+            if (!in_array($e['pos'], ['open', 'between'], true)) {
+                $this->SetBuffer($key, '');
+                continue;
+            }
+            $since = (int)$e['changed'];
+            if ($since > 0 && time() - $since >= $min * 60 && $this->GetBuffer($key) !== (string)$since) {
+                $mins = (int)floor((time() - $since) / 60);
+                if ($this->notify($visu, $e['name'] . ' ist offen', '„' . $e['name'] . '“ ist seit ' . $mins . ' Minuten offen.')) {
+                    $this->SetBuffer($key, (string)$since);
+                }
+            }
         }
     }
 
@@ -275,7 +319,7 @@ class FensterTuerTor extends IPSModule
             $cmd = json_decode($this->GetBuffer('Cmd_' . $i), true);
             $moving = null;
             $age = null;
-            if (is_array($cmd)) {
+            if (is_array($cmd) && time() - (int)$cmd['t'] < $run + 600) {
                 $age = time() - (int)$cmd['t'];
                 $target = $cmd['dir'] === 'open' ? 'open' : 'closed';
                 if ($age < $run && $pos !== $target) {
@@ -299,11 +343,10 @@ class FensterTuerTor extends IPSModule
                 'confirm'  => (bool)($it['Confirm'] ?? true)
             ];
         }
-        return json_encode(['items' => $out]);
+        $open = count(array_filter($out, fn($e) => in_array($e['pos'], ['open', 'between'], true)));
+        $this->setIfChanged('OpenCount', $open);
+        $this->setIfChanged('AnyOpen', $open > 0);
+        return $this->tileJson(['items' => $out]);
     }
 
-    private function push(): void
-    {
-        $this->UpdateVisualizationValue($this->buildState());
-    }
 }

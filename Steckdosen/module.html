@@ -1,7 +1,8 @@
 <style>
   :root { --mc:#1a9a46; --txt:#2f3437; --sub:#6b7280; --cell:#eef2f8; --line:#e3e8ef;
           --ok:#1a9a46; --okbg:#e5f5ea; --warn:#d97706; --warnbg:#fff1dc; --err:#e5534b; --errbg:#fdecec;
-          --head:48px; /* Platz für die Kopfzeile, die Symcon über jede Kachel legt */ }
+          --head:max(48px, var(--margin-top, 0px)); /* Platz für die Kopfzeile, die Symcon über jede Kachel legt */ }
+  html, body { height:100%; }
   body { margin:0; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; color:var(--txt); }
   button { font-family:inherit; }
   .wrap { display:flex; flex-direction:column; gap:10px; height:100%; box-sizing:border-box; padding:var(--head) 14px 12px; overflow-y:auto; }
@@ -59,7 +60,7 @@
   html[data-narrow="1"] .row .sub { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   /* Übersicht: sehr kleine Kachel – nur Zusammenfassung und Sammeltasten, Einzelheiten über ⤢ */
   html[data-density=summary] .list { display:none; }
-  html[data-density=summary] .wrap { justify-content:center; }
+  html[data-density=summary] .wrap { justify-content:safe center; }
   html[data-density=summary] .bar { flex-wrap:wrap; }
   html[data-density=summary] .bar .chips { flex-basis:100%; }
   html[data-density=summary] .bar .cb, html[data-density=summary] .bar .act-btn { flex:1; }
@@ -90,6 +91,9 @@
 </div>
 
 <script>
+  // sichtbare Höhe der Kachel – unabhängig davon, ob Symcon html/body eine feste Höhe gibt
+  const viewH = el => Math.min(el.clientHeight, window.innerHeight || document.documentElement.clientHeight);
+
   const svg = p => '<svg viewBox="0 0 24 24" aria-hidden="true">' + p + '</svg>';
   const ICON = {
     plug:  svg('<path d="M9 3v5M15 3v5"/><path d="M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v4"/>'),
@@ -208,14 +212,14 @@
     fitting = true;
     try {
       const sc = document.querySelector('.wrap') || document.querySelector('.list');
-      const fits = () => sc.scrollHeight <= sc.clientHeight + 1;
+      const fits = () => sc.scrollHeight <= viewH(sc) + 1;
       let ok = false;
       // Wie viele Einträge sind (mindestens teilweise) sichtbar?
       const visible = () => {
         const rows = [...document.querySelectorAll('#list .row')];
         if (!rows.length) return 99;
         const list = $('list'), rh = rows[0].offsetHeight + 6;
-        const room = sc.clientHeight - (list.getBoundingClientRect().top - sc.getBoundingClientRect().top) - 12;
+        const room = viewH(sc) - (list.getBoundingClientRect().top - sc.getBoundingClientRect().top) - 12;
         return room / rh * (+document.documentElement.dataset.cols || 1);
       };
       const H = window.innerHeight || document.documentElement.clientHeight;
@@ -230,10 +234,69 @@
       }
     } finally { FORCE = null; fitting = false; }
   };
+
+  // ---------- Leistung: gewählte Dichte merken ----------
+  // Die Suche über alle Dichten (mehrere Probe-Zeichnungen) läuft nur, wenn sich die Größe der Kachel ändert,
+  // der Inhalt nicht mehr passt oder deutlich kleiner wird (dann passt vielleicht eine ausführlichere Ansicht).
+  // Sonst wird genau einmal gezeichnet.
+  (function () {
+    const search = render;
+    let memo = null;
+    const scroller = () => document.querySelector('.wrap') || document.querySelector('.list');
+    render = function () {
+      if (fitting) return renderOnce();
+      const sc = scroller(), size = window.innerWidth + 'x' + window.innerHeight;
+      if (memo && memo.size === size) {
+        fitting = true;
+        try { FORCE = memo.d; renderOnce(); } finally { FORCE = null; fitting = false; }
+        const h = sc.scrollHeight, fits = h <= viewH(sc) + 1;
+        if (fits === memo.fits && (h >= memo.h - 8 || (fits && memo.d === 'full'))) return;
+      }
+      search();
+      const h = sc.scrollHeight, d = document.documentElement.dataset.density;
+      memo = { size, d, fits: h <= viewH(sc) + 1, h: memo && memo.size === size && memo.d === d ? Math.min(memo.h, h) : h };
+    };
+    // sobald die Schrift geladen ist, ändern sich die Maße: neu suchen
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { memo = null; render(); });
+  })();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => render());
   let resizeT = null;
   window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(render, 80); });
 
   // ---------- Touch (iPhone / iPad) ----------
   document.addEventListener('touchstart', () => {}, { passive: true });  // :active-Rückmeldung auf iOS
+
+  // ---------- Leistung und Zuverlässigkeit ----------
+  // Mehrere Meldungen kurz hintereinander werden in einem Bild gezeichnet (requestAnimationFrame);
+  // ist die Kachel gerade nicht sichtbar, wird erst gezeichnet, wenn sie wieder sichtbar ist.
+  // Fehler werden abgefangen, mit einem kleinen Warnzeichen angezeigt und an Symcon gemeldet (Debug-Fenster der Instanz).
+  (function () {
+    const draw = render, receive = handleMessage, seen = new Set();
+    let frame = 0;
+    window.tileError = function (e) {
+      const msg = String((e && (e.message || (e.reason && e.reason.message))) || e).slice(0, 200);
+      console.error(e);
+      if (seen.has(msg)) return;
+      seen.add(msg);
+      const where = e && e.stack ? ' | ' + String(e.stack).split('\n').slice(0, 2).join(' ').slice(0, 160) : '';
+      try { requestAction('tile_error', msg + where); } catch (x) { /* Symcon nicht erreichbar */ }
+      let b = document.getElementById('tileErr');
+      if (!b) {
+        b = document.createElement('div');
+        b.id = 'tileErr';
+        b.style.cssText = 'position:fixed;right:6px;bottom:6px;width:18px;height:18px;border-radius:50%;background:#e5534b;color:#fff;'
+          + 'font:600 12px/18px sans-serif;text-align:center;z-index:99;cursor:help';
+        b.textContent = '!';
+        document.body.appendChild(b);
+      }
+      b.title = 'Anzeigefehler: ' + msg;
+    };
+    render = function () {
+      if (frame) return;
+      frame = requestAnimationFrame(() => { frame = 0; try { draw(); } catch (e) { tileError(e); } });
+    };
+    handleMessage = function (data) { try { receive(data); } catch (e) { tileError(e); } };
+    window.addEventListener('error', e => tileError(e.error || e.message));
+    window.addEventListener('unhandledrejection', e => tileError(e.reason));
+  })();
 </script>

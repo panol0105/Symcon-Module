@@ -1,0 +1,543 @@
+<style>
+  :root { --txt:#2f3437; --sub:#6b7280; --cell:#eef2f8; --line:#e3e8ef;
+          --grid:#5b6b82; --gridbg:#e8ecf2; --pv:#d99a00; --pvbg:#fff4d6; --bat:#0e9aa7; --batbg:#e0f4f5;
+          --exp:#1a9a46; --expbg:#e5f5ea; --house:#2f6fdf; --housebg:#e6eefc;
+          --ok:#1a9a46; --okbg:#e5f5ea; --warn:#b45309; --warnbg:#fff4e0; --err:#e5534b; --errbg:#fdecec;
+          --head:max(48px, var(--margin-top, 0px)); /* Platz für die Kopfzeile, die Symcon über jede Kachel legt */ }
+  html, body { height:100%; }
+  body { margin:0; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; color:var(--txt); }
+  button { font-family:inherit; }
+  svg { fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .wrap { display:flex; flex-direction:column; gap:10px; height:100%; box-sizing:border-box; padding:var(--head) 14px 12px; overflow-y:auto; }
+  /* einspaltig: Spalten auflösen und Reihenfolge festlegen; breit: zwei Spalten (links live, rechts heute + Verlauf) */
+  .col { display:contents; }
+  #flowBox, #mini { order:1; } #alerts { order:2; } #peak { order:3; } #todayBox { order:4; } #loads { order:5; } #hist { order:6; }
+  h4 { margin:0 0 6px; font-size:12px; font-weight:600; color:var(--sub); text-transform:uppercase; letter-spacing:.4px; }
+
+  /* Energiefluss */
+  .flow { width:100%; max-width:420px; align-self:center; }
+  .flow svg { display:block; width:100%; height:auto; stroke-width:1.6; }
+  .flow .ln { stroke:var(--line); stroke-width:3; }
+  .flow .fl { stroke-width:3.5; stroke-dasharray:1.5 7; opacity:0; transition:opacity .3s; }
+  .flow .fl.on { opacity:1; animation:flow 1.1s linear infinite; }
+  .flow .fl.rev { animation-direction:reverse; }
+  html[data-anim="0"] .flow .fl.on { animation:none; stroke-dasharray:none; }
+  @media (prefers-reduced-motion: reduce) { .flow .fl.on { animation:none; stroke-dasharray:none; } }
+  @keyframes flow { to { stroke-dashoffset:-8.5; } }
+  .flow .nd circle { fill:#fff; stroke-width:2; }
+  .flow .nd.on circle { fill:var(--bg); }
+  .flow .nd .ic { stroke-width:1.8; }
+  .flow .v { font-size:13px; font-weight:600; fill:var(--txt); stroke:none; font-family:inherit; }
+  .flow .t { font-size:10.5px; fill:var(--sub); stroke:none; font-family:inherit; }
+
+  /* Kurzansicht (sehr kleine Kachel) */
+  .mini { display:none; grid-template-columns:1fr 1fr; gap:6px; }
+  .mini div { background:var(--cell); border-radius:12px; padding:8px 10px; min-width:0; }
+  .mini small { display:block; font-size:11px; color:var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mini b { display:block; font-size:17px; font-weight:600; white-space:nowrap; }
+
+  /* Hinweise */
+  .alert { display:flex; gap:8px; align-items:flex-start; font-size:12px; line-height:1.35; background:var(--warnbg); color:var(--warn); border-radius:10px; padding:7px 10px; }
+  .alert svg { width:15px; height:15px; flex:none; margin-top:1px; }
+  .alerts:empty { display:none; }
+  .alerts { display:flex; flex-direction:column; gap:6px; }
+
+  /* Verbraucher */
+  .loads { display:flex; flex-direction:column; gap:4px; }
+  .loads:empty { display:none; }
+  .ld { display:grid; grid-template-columns:28px 1fr auto; align-items:center; column-gap:8px; row-gap:3px; }
+  .ld .li { width:28px; height:28px; border-radius:8px; display:flex; align-items:center; justify-content:center; background:var(--cell); color:var(--c); grid-row:span 2; }
+  .ld .li svg { width:16px; height:16px; }
+  .ld .ln2 { font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ld .lv { font-size:13px; font-weight:600; text-align:right; white-space:nowrap; }
+  .ld .lb { grid-column:2 / 4; height:4px; border-radius:2px; background:var(--cell); overflow:hidden; }
+  .ld .lb i { display:block; height:100%; background:var(--c); border-radius:2px; transition:width .4s; }
+  .ld.off .lv { color:var(--sub); font-weight:400; }
+
+  /* Kennzahlen */
+  .kpis { display:grid; grid-template-columns:repeat(auto-fill, minmax(96px, 1fr)); gap:6px; }
+  .kpi { background:var(--cell); border-radius:12px; padding:8px 10px; min-width:0; }
+  .kpi small { display:block; font-size:11px; color:var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .kpi b { display:block; font-size:15px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .kpi.g b { color:var(--ok); }
+
+  /* Lastspitze */
+  .peak { background:var(--cell); border-radius:14px; padding:10px 12px; }
+  .peak:empty { display:none; }
+  .peak .pt { display:flex; justify-content:space-between; gap:8px; font-size:12px; color:var(--sub); }
+  .peak .pv2 { font-size:20px; font-weight:700; margin:2px 0 6px; }
+  .peak .pv2 small { font-size:12px; font-weight:500; color:var(--sub); margin-left:4px; }
+  .peak .bar { position:relative; height:10px; border-radius:5px; background:#fff; overflow:visible; }
+  .peak .bar i { position:absolute; left:0; top:0; bottom:0; border-radius:5px; background:var(--ok); transition:width .4s; }
+  .peak .bar em { position:absolute; top:-3px; bottom:-3px; width:2px; background:var(--txt); border-radius:1px; }
+  .peak .ps { font-size:12px; color:var(--sub); margin-top:7px; line-height:1.4; }
+  .peak.warn .pv2 { color:var(--warn); } .peak.warn .bar i { background:#e0a100; }
+  .peak.alarm { background:var(--errbg); } .peak.alarm .pv2 { color:var(--err); } .peak.alarm .bar i { background:var(--err); }
+
+  /* Verlauf */
+  .hist { display:flex; flex-direction:column; gap:8px; }
+  .seg { display:flex; background:var(--cell); border-radius:12px; padding:4px; gap:4px; }
+  .seg button { flex:1; border:none; border-radius:9px; padding:7px 2px; background:none; color:var(--txt); font-size:13px; cursor:pointer; }
+  .seg button.act { background:#fff; font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,.08); color:var(--house); }
+  .hnav { display:flex; align-items:center; gap:8px; }
+  .hnav b { flex:1; text-align:center; font-size:14px; font-weight:600; }
+  .nav { width:34px; height:30px; border-radius:9px; border:1px solid var(--line); background:#fff; color:var(--txt); font-size:18px; line-height:1; cursor:pointer; }
+  .nav:disabled { opacity:.35; cursor:default; }
+  .chart { position:relative; min-height:150px; }
+  .chart svg { display:block; width:100%; height:150px; stroke:none; }
+  .chart .ax { stroke:var(--line); stroke-width:1; }
+  .chart text { font-size:10px; fill:var(--sub); font-family:inherit; }
+  .chart rect { cursor:pointer; }
+  .chart .selb { fill:rgba(47,111,223,.08); }
+  .legend { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:11px; color:var(--sub); }
+  .legend i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
+  .hsel { font-size:12px; min-height:16px; color:var(--txt); }
+  .hint { font-size:12px; color:var(--sub); }
+  .hint:empty { display:none; }
+  .loading { opacity:.5; }
+
+  /* ---- anpassungsfähige Ansicht (iPhone / iPad / Browser) ----
+     data-density: full (alles), mid (ohne Verlauf), compact (knapper), mini (nur Zahlen) · data-wide: zwei Spalten */
+  html[data-density=mid] .hist, html[data-density=compact] .hist, html[data-density=mini] .hist { display:none; }
+  html[data-density=mid] .ld .lb { display:none; }
+  html[data-density=mid] .ld { row-gap:0; }
+  html[data-density=mid] .ld .li { grid-row:auto; width:24px; height:24px; }
+  /* knapp: Flussbild passt sich der Höhe an, nur die wichtigsten Kennzahlen, Verbraucher über ⤢ */
+  html[data-density=compact] .loads { display:none; }
+  html[data-density=compact] .kpi { padding:6px 8px; }
+  html[data-density=compact] .kpi b { font-size:14px; }
+  html[data-density=compact] .kpis .kpi:nth-child(n+5) { display:none; }
+  html[data-density=compact] .flow { max-width:300px; }
+  html[data-density=compact]:not([data-wide="1"]) .flow svg { max-height:calc(100vh - var(--head) - 150px); min-height:110px; width:auto; max-width:100%; margin:0 auto; }
+  html[data-density=compact] .peak .ps { display:none; }
+  /* micro: nur Verbrauch und Netz (plus Lastspitze) */
+  html[data-density=micro] .hist, html[data-density=micro] .flow, html[data-density=micro] .loads, html[data-density=micro] .todayBox, html[data-density=micro] .alerts,
+  html[data-density=micro] .peak .ps, html[data-density=micro] .peak .bar, html[data-density=micro] .peak .pt, html[data-density=micro] .mini div:nth-child(n+3) { display:none !important; }
+  html[data-density=micro] .mini { display:grid; }
+  html[data-density=micro] .wrap { gap:6px; }
+  html[data-density=micro] .peak { padding:6px 10px; }
+  html[data-density=micro] .peak .pv2 { font-size:14px; margin:0; }
+  html[data-density=micro] .peak .pl { display:inline; }
+  html[data-density=mini] .alerts,
+  html[data-density=mini] .flow, html[data-density=mini] .loads, html[data-density=mini] .todayBox,
+  html[data-density=mini] .peak .ps, html[data-density=mini] .peak .bar, html[data-density=mini] .peak .pt { display:none !important; }
+  html[data-density=mini] .mini { display:grid; }
+  html[data-density=mini] .wrap { gap:6px; }
+  html[data-density=mini] .peak { padding:6px 10px; }
+  html[data-density=mini] .peak .pv2 { font-size:14px; margin:0; }
+  .peak .pl { display:none; }
+  html[data-density=mini] .peak .pl { display:inline; }
+  /* Hinweise: ausführlich oder als eine Zeile */
+  .alerts .sum { display:none; }
+  html[data-density=compact] .alerts .full, html[data-density=mini] .alerts .full { display:none; }
+  html[data-density=compact] .alerts .sum, html[data-density=mini] .alerts .sum { display:flex; }
+  /* schmale Kachel: Zahlen statt Flussbild */
+  html[data-narrow="1"] .flow { display:none !important; }
+  html[data-narrow="1"] .mini { display:grid; }
+  html[data-wide="1"] .wrap { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.15fr); align-content:start; column-gap:16px; }
+  html[data-wide="1"] .col { display:flex; flex-direction:column; gap:10px; min-width:0; }
+  html[data-narrow="1"] .kpis { grid-template-columns:1fr 1fr; }
+  html[data-narrow="1"] .seg button { font-size:12px; }
+  /* ---- Touch (iPhone / iPad) ---- */
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; -webkit-tap-highlight-color:transparent; }
+  body { overscroll-behavior:none; }
+  .wrap, .list, .box { -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+  button, .tgl, .head, .chip, .seg button { touch-action:manipulation; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  input[type=range] { touch-action:pan-y; }
+  @media (pointer:coarse) {
+    .btn { width:40px; height:40px; }
+    .seg button { min-height:40px; }
+    .day { width:36px; height:36px; }
+    input, select, textarea { font-size:16px; }  /* verhindert das automatische Hineinzoomen von iOS */
+    input[type=range] { height:32px; }
+    .tgl { width:52px; height:30px; border-radius:15px; }
+    .tgl::after { width:24px; height:24px; }
+    .tgl.on::after, .on .tgl::after { left:25px; }
+  }
+</style>
+
+<div class="wrap" id="wrap">
+  <div class="col" id="colA">
+    <div class="flow" id="flowBox"><svg id="flow" viewBox="0 0 320 210"></svg></div>
+    <div class="mini" id="mini"></div>
+    <div class="alerts" id="alerts"></div>
+    <div class="peak" id="peak"></div>
+    <div class="loads" id="loads"></div>
+  </div>
+  <div class="col" id="colB">
+    <div class="todayBox" id="todayBox"><h4>Heute</h4><div class="kpis" id="kpis"></div></div>
+    <div class="hist" id="hist">
+      <div class="seg" id="per"><button data-p="day">Tag</button><button data-p="week">Woche</button><button data-p="month">Monat</button><button data-p="year">Jahr</button></div>
+      <div class="hnav"><button class="nav" id="prev" title="früher">‹</button><b id="hlab">–</b><button class="nav" id="next" title="später">›</button></div>
+      <div class="chart" id="chart"></div>
+      <div class="legend" id="legend"></div>
+      <div class="hsel" id="hsel"></div>
+      <div class="kpis" id="htot"></div>
+      <div class="loads" id="hload"></div>
+      <div class="hint" id="hhint"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  // sichtbare Höhe der Kachel – unabhängig davon, ob Symcon html/body eine feste Höhe gibt
+  const viewH = el => Math.min(el.clientHeight, window.innerHeight || document.documentElement.clientHeight);
+  const ICON = {
+    grid: '<path d="M8 21l4-18 4 18"/><path d="M6 8h12"/><path d="M7 13h10"/><path d="M9.5 21l5-8M14.5 21l-5-8"/>',
+    pv: '<rect x="3" y="10" width="18" height="10" rx="1"/><path d="M3 15h18M9 10v10M15 10v10"/><path d="M12 2v3M5.5 4.5l1.5 1.5M18.5 4.5L17 6"/>',
+    home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+    industry: '<path d="M3 21V10l6 4v-4l6 4V5h6v16z"/><path d="M7 17h2M12 17h2M17 17h2"/>',
+    bat: '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10v4"/><path d="M7 10v4M11 10v4"/>',
+    wallbox: '<path d="M4 16l1.5-5h13l1.5 5v3H4z"/><path d="M7 11l1.5-4h7l1.5 4"/><circle cx="7.5" cy="16" r=".5"/><circle cx="16.5" cy="16" r=".5"/>',
+    heatpump: '<circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 4-6 5-3M14 12c4 0 6 4 3 5M12 14c0 4-4 6-5 3M10 12c-4 0-6-4-3-5"/>',
+    heater: '<path d="M4 6h16"/><path d="M6 6v11a2 2 0 0 0 4 0v-6a2 2 0 0 1 4 0v6a2 2 0 0 0 4 0V6"/>',
+    other: '<path d="M9 2v6M15 2v6"/><path d="M6 8h12v4a6 6 0 0 1-12 0z"/><path d="M12 18v4"/>',
+    warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17h.01"/>'
+  };
+  const KCOL = { wallbox: '#7c5cd6', heatpump: '#e5534b', heater: '#c2417a', other: '#5b6b82', rest: '#9aa3af' };
+  const svgIcon = (n, size) => '<svg viewBox="0 0 24 24"' + (size ? ' width="' + size + '" height="' + size + '"' : '') + '>' + ICON[n] + '</svg>';
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // ---------- Zahlen ----------
+  const nf = (v, d) => Number(v).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+  function fW(w) {
+    if (w === null || w === undefined) return '–';
+    const a = Math.abs(w);
+    return a >= 1e6 ? nf(w / 1e6, 2) + ' MW' : a >= 1e5 ? nf(w / 1e3, 0) + ' kW' : a >= 1000 ? nf(w / 1e3, 1) + ' kW' : nf(w, 0) + ' W';
+  }
+  function fE(k) {
+    if (k === null || k === undefined) return '–';
+    const a = Math.abs(k);
+    return a >= 1e4 ? nf(k / 1e3, 1) + ' MWh' : a >= 1000 ? nf(k / 1e3, 2) + ' MWh' : a >= 100 ? nf(k, 0) + ' kWh' : a >= 10 ? nf(k, 1) + ' kWh' : nf(k, 2) + ' kWh';
+  }
+  const fKW = kw => kw === null || kw === undefined ? '–' : nf(kw, kw >= 100 ? 0 : 1) + ' kW';
+  const fP = p => p === null || p === undefined ? '–' : nf(p, 0) + ' %';
+  const fEur = e => (e < 0 ? '−' : '') + nf(Math.abs(e), 2) + ' €';
+  const hm = ts => { const d = new Date(ts * 1000); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const dm = ts => { const d = new Date(ts * 1000); return d.getDate() + '.' + (d.getMonth() + 1) + '.'; };
+
+  let s = null;
+  const hcache = {};              // Verläufe je „Zeitraum:Versatz“
+  let sel = { p: 'day', o: 0 }, selBar = -1, histDrawn = '', flowSig = '';
+
+  function handleMessage(data) {
+    const d = typeof data === 'string' ? JSON.parse(data) : data;
+    if (d.hist) {
+      d.hist._t = Date.now();
+      hcache[d.hist.key] = d.hist;
+      if (d.hist.key === sel.p + ':' + sel.o) histDrawn = '';
+    } else {
+      s = d;
+    }
+    render();
+  }
+
+  // ---------- Energiefluss ----------
+  function buildFlow() {
+    const pv = s.has.pv, bat = s.has.bat, y = pv ? 132 : 58, H = pv ? 214 : 140;
+    const N = { pv: [160, 38], grid: [52, y], house: [160, y], bat: [268, y] }, r = 26;
+    const home = s.site === 'industry' ? 'industry' : 'home';
+    let h = '';
+    const line = (id, x1, y1, x2, y2, col) => '<line class="ln" x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '"/>'
+      + '<line class="fl" id="' + id + '" x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + col + '"/>';
+    if (pv) h += line('fPv', 160, 38 + r, 160, y - r, 'var(--pv)');
+    h += line('fGrid', 52 + r, y, 160 - r, y, 'var(--grid)');
+    if (bat) h += line('fBat', 160 + r, y, 268 - r, y, 'var(--bat)');
+    const node = (id, x, yy, icon, col, bg, below) => '<g class="nd" id="n' + id + '" style="--bg:' + bg + '"><circle cx="' + x + '" cy="' + yy + '" r="' + r + '" stroke="' + col + '"/>'
+      + '<g class="ic" stroke="' + col + '" transform="translate(' + (x - 12) + ',' + (yy - 12) + ')">' + ICON[icon] + '</g>'
+      + (below ? '<text class="v" id="v' + id + '" x="' + x + '" y="' + (yy + r + 16) + '" text-anchor="middle"></text><text class="t" id="t' + id + '" x="' + x + '" y="' + (yy + r + 30) + '" text-anchor="middle"></text>'
+               : '<text class="v" id="v' + id + '" x="' + (x + r + 8) + '" y="' + (yy - 2) + '"></text><text class="t" id="t' + id + '" x="' + (x + r + 8) + '" y="' + (yy + 12) + '"></text>') + '</g>';
+    if (pv) h += node('Pv', 160, 38, 'pv', 'var(--pv)', 'var(--pvbg)', false);
+    h += node('Grid', 52, y, 'grid', 'var(--grid)', 'var(--gridbg)', true);
+    h += node('House', 160, y, home, 'var(--house)', 'var(--housebg)', true);
+    if (bat) h += node('Bat', 268, y, 'bat', 'var(--bat)', 'var(--batbg)', true);
+    const f = $('flow');
+    f.setAttribute('viewBox', '0 0 320 ' + H);
+    f.innerHTML = h;
+  }
+  const setT = (id, t) => { const e = $(id); if (e && e.textContent !== t) e.textContent = t; };
+  function flowLine(id, w, rev, col) {
+    const e = $(id); if (!e) return;
+    const on = w !== null && Math.abs(w) >= 20;
+    e.setAttribute('class', 'fl' + (on ? ' on' : '') + (rev ? ' rev' : ''));
+    if (col) e.setAttribute('stroke', col);
+    // Stärke nach Leistung (logarithmisch, 2–6)
+    e.style.strokeWidth = on ? Math.min(6, 2 + Math.log10(Math.max(20, Math.abs(w)) / 20) * 1.4).toFixed(1) : '';
+  }
+  function drawFlow() {
+    const sig = [s.has.pv, s.has.bat, s.site].join();
+    if (sig !== flowSig) { buildFlow(); flowSig = sig; }
+    const p = s.p, g = p.grid;
+    // Netz: Bezug fließt zum Haus, Einspeisung vom Haus weg
+    setT('vGrid', g === null ? '–' : fW(Math.abs(g)));
+    setT('tGrid', g === null ? 'Netz' : g > 20 ? 'Bezug' : g < -20 ? 'Einspeisung' : 'Netz');
+    $('nGrid').classList.toggle('on', g !== null && Math.abs(g) >= 20);
+    flowLine('fGrid', g, g !== null && g < 0, g !== null && g < 0 ? 'var(--exp)' : 'var(--grid)');
+    if (s.has.pv) {
+      setT('vPv', fW(p.pv)); setT('tPv', 'PV-Erzeugung');
+      $('nPv').classList.toggle('on', p.pv !== null && p.pv >= 20);
+      flowLine('fPv', p.pv, false);
+    }
+    if (s.has.bat) {
+      const b = p.bat;
+      setT('vBat', b === null ? '–' : fW(Math.abs(b)));
+      setT('tBat', (b !== null && b > 20 ? 'lädt' : b !== null && b < -20 ? 'entlädt' : 'Speicher') + (p.soc !== null ? ' · ' + nf(p.soc, 0) + ' %' : ''));
+      $('nBat').classList.toggle('on', b !== null && Math.abs(b) >= 20);
+      flowLine('fBat', b, b !== null && b < 0);   // laden: vom Haus zum Speicher
+    }
+    setT('vHouse', fW(p.cons));
+    setT('tHouse', 'Verbrauch');
+    $('nHouse').classList.toggle('on', true);
+  }
+
+  // ---------- Live-Bereich ----------
+  function drawMini() {
+    const p = s.p, g = p.grid, t = s.today;
+    const cells = [['Verbrauch', fW(p.cons)], [g !== null && g < -20 ? 'Einspeisung' : 'Netzbezug', g === null ? '–' : fW(Math.abs(g))]];
+    if (s.has.pv) cells.push(['PV', fW(p.pv)]);
+    if (s.has.bat) cells.push(['Speicher', p.soc !== null ? nf(p.soc, 0) + ' %' : fW(p.bat)]);
+    else if (t.aut !== null) cells.push(['Autarkie heute', fP(t.aut)]);
+    if (cells.length === 3) cells.push(['Heute', fE(t.cons)]);
+    $('mini').innerHTML = cells.map(c => '<div><small>' + esc(c[0]) + '</small><b>' + esc(c[1]) + '</b></div>').join('');
+  }
+  function drawAlerts() {
+    const st = s.stale || [];
+    $('alerts').innerHTML = !st.length ? '' : st.map(t => '<div class="alert full">' + svgIcon('warn') + '<span>Keine aktuellen Werte – ' + esc(t) + '</span></div>').join('')
+      + '<div class="alert sum" title="' + esc(st.join(' · ')) + '">' + svgIcon('warn') + '<span>' + (st.length === 1 ? '1 Quelle' : st.length + ' Quellen') + ' ohne aktuelle Werte</span></div>';
+  }
+  function drawLoads() {
+    const box = $('loads');
+    if (!s.loads.length) { box.innerHTML = ''; return; }
+    const cons = s.p.cons;
+    const rows = s.loads.map(l => ({ name: l.name, kind: l.kind, p: l.p }));
+    const sum = rows.reduce((a, l) => a + (l.p || 0), 0);
+    if (cons !== null) rows.push({ name: 'Sonstiges', kind: 'rest', p: Math.max(0, cons - sum) });
+    const max = Math.max(1, cons || 0, ...rows.map(l => l.p || 0));
+    box.innerHTML = '<h4>Verbraucher jetzt</h4>' + rows.map(l => '<div class="ld' + (!l.p || l.p < 20 ? ' off' : '') + '" style="--c:' + KCOL[l.kind] + '">'
+      + '<span class="li">' + svgIcon(l.kind === 'rest' ? 'other' : l.kind) + '</span><span class="ln2">' + esc(l.name) + '</span><span class="lv">' + fW(l.p) + '</span>'
+      + '<span class="lb"><i style="width:' + Math.round(Math.min(100, (l.p || 0) / max * 100)) + '%"></i></span></div>').join('');
+  }
+  function kpiList(t, withDay) {
+    const k = [['Verbrauch', fE(t.cons)], ['Netzbezug', fE(t.imp)]];
+    if (s.has.pv || t.exp > 0) k.push(['Einspeisung', fE(t.exp)]);
+    if (s.has.pv) k.push(['PV-Erzeugung', fE(t.pv)]);
+    if (s.has.bat) { k.push(['Speicher geladen', fE(t.in)]); k.push(['Speicher entladen', fE(t.out)]); }
+    if (t.aut !== null && (s.has.pv || s.has.bat)) k.push(['Autarkie', fP(t.aut), 'g']);
+    if (t.eig !== null && s.has.pv) k.push(['Eigenverbrauch', fP(t.eig), 'g']);
+    if (t.cost !== null) k.push([t.cost < 0 ? 'Ertrag' : 'Kosten', fEur(Math.abs(t.cost))]);
+    return k.map(x => '<div class="kpi' + (x[2] ? ' ' + x[2] : '') + '"><small>' + esc(x[0]) + '</small><b>' + esc(x[1]) + '</b></div>').join('');
+  }
+  function drawPeak() {
+    const box = $('peak'), pk = s.peak;
+    if (!pk) { box.innerHTML = ''; box.className = 'peak'; return; }
+    const lim = pk.limit, fc = pk.fc, avg = pk.avg;
+    const lvl = lim > 0 && fc !== null ? (fc >= lim ? 'alarm' : fc >= lim * pk.warn / 100 ? 'warn' : '') : '';
+    box.className = 'peak' + (lvl ? ' ' + lvl : '');
+    const scale = Math.max(lim || 0, fc || 0, avg || 0, pk.month || 0, 1) * 1.1;
+    const info = [];
+    info.push('Ø bisher ' + fKW(avg));
+    if (lim > 0) info.push('Grenze ' + fKW(lim));
+    if (pk.month !== null) info.push('Monatsspitze ' + fKW(pk.month) + ' (' + dm(pk.monthT) + ' ' + hm(pk.monthT) + ')');
+    if (pk.pricePower > 0 && pk.month !== null) info.push('Leistungspreis dafür ≈ ' + nf(pk.month * pk.pricePower, 0) + ' € im Jahr');
+    box.innerHTML = '<div class="pt"><span>Lastspitze · Viertelstunde ' + hm(pk.q0) + '–' + hm(pk.q1) + '</span><span>' + (lvl === 'alarm' ? 'Grenze wird überschritten' : lvl === 'warn' ? 'Vorwarnung' : '') + '</span></div>'
+      + '<div class="pv2"><span class="pl">Lastspitze: </span>Prognose ' + fKW(fc) + '</div>'
+      + '<div class="bar"><i style="width:' + Math.min(100, (fc || 0) / scale * 100).toFixed(1) + '%"></i>' + (lim > 0 ? '<em style="left:' + (lim / scale * 100).toFixed(1) + '%" title="Grenze"></em>' : '') + '</div>'
+      + '<div class="ps">' + esc(info.join(' · ')) + '</div>';
+  }
+
+  // ---------- Verlauf ----------
+  function wantHist() {
+    const k = sel.p + ':' + sel.o, h = hcache[k];
+    if ((!h || Date.now() - h._t > 60000) && wantHist.asked !== k + Math.floor(Date.now() / 30000)) {
+      wantHist.asked = k + Math.floor(Date.now() / 30000);      // höchstens alle 30 s nachfragen
+      try { requestAction('hist', k); } catch (e) { /* Symcon nicht erreichbar */ }
+    }
+    return h;
+  }
+  const XL = {
+    day: i => i % 6 === 0 ? String(i) : '',
+    week: i => ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][i],
+    month: i => (i + 1) % 5 === 0 || i === 0 ? String(i + 1) : '',
+    year: i => 'JFMAMJJASOND'[i]
+  };
+  const XN = {
+    day: i => i + '–' + (i + 1) + ' Uhr',
+    week: i => ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'][i],
+    month: i => (i + 1) + '.',
+    year: i => ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][i]
+  };
+  function drawHist() {
+    [...$('per').children].forEach(b => b.classList.toggle('act', b.dataset.p === sel.p));
+    $('next').disabled = sel.o === 0;
+    const h = wantHist();
+    $('hist').classList.toggle('loading', !h);
+    if (!h) { $('hlab').textContent = '…'; return; }
+    const key = h.key + '|' + h.at + '|' + selBar + '|' + $('chart').clientWidth + '|' + s.has.pv;
+    if (key === histDrawn) return;
+    histDrawn = key;
+    $('hlab').textContent = h.label;
+    // Diagramm: oberhalb Verbrauch (Eigenversorgung + Netzbezug), unterhalb Einspeisung
+    const rows = h.rows, n = rows.length, solar = s.has.pv || s.has.bat || rows.some(r => r.exp > 0);
+    const W = Math.max(200, $('chart').clientWidth), H = 150, L = 30, B = 16, T = 6;
+    const up = rows.map(r => solar ? Math.max(r.cons, r.imp) : Math.max(r.cons, r.imp));
+    const maxU = Math.max(0.001, ...up), maxD = solar ? Math.max(0, ...rows.map(r => r.exp)) : 0;
+    const tot = maxU + maxD, y0 = T + (H - T - B) * (maxU / tot), sc = (H - T - B) / tot;
+    const bw = (W - L) / n, gap = Math.min(4, bw * 0.25);
+    let g = '<line class="ax" x1="' + L + '" y1="' + y0.toFixed(1) + '" x2="' + W + '" y2="' + y0.toFixed(1) + '"/>';
+    const tick = v => '<text x="' + (L - 4) + '" y="' + (y0 - v * sc + 3).toFixed(1) + '" text-anchor="end">' + esc(fE(v).replace(' kWh', '').replace(' MWh', ' M')) + '</text>';
+    g += tick(maxU) + (maxD > 0 ? tick(-maxD) : '') + '<text x="' + (L + 3) + '" y="' + (T + 7) + '">' + (maxU >= 1000 ? 'MWh' : 'kWh') + '</text>';
+    rows.forEach((r, i) => {
+      const x = L + i * bw + gap / 2, w = Math.max(1, bw - gap);
+      if (i === selBar) g += '<rect class="selb" x="' + (L + i * bw) + '" y="0" width="' + bw + '" height="' + (H - B) + '"/>';
+      const self = solar ? Math.max(0, r.cons - r.imp) : 0, imp = solar ? r.imp : Math.max(r.cons, r.imp);
+      let yy = y0;
+      const bar = (v, col) => { if (v <= 0) return ''; const hh = v * sc; yy -= hh; return '<rect x="' + x.toFixed(1) + '" y="' + yy.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + hh.toFixed(1) + '" rx="1.5" fill="' + col + '"/>'; };
+      g += bar(self, 'var(--pv)') + bar(imp, 'var(--grid)');
+      if (solar && r.exp > 0) g += '<rect x="' + x.toFixed(1) + '" y="' + y0.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + (r.exp * sc).toFixed(1) + '" rx="1.5" fill="var(--exp)"/>';
+      const xl = XL[h.period](i);
+      if (xl) g += '<text x="' + (L + i * bw + bw / 2).toFixed(1) + '" y="' + (H - 3) + '" text-anchor="middle">' + xl + '</text>';
+      g += '<rect data-i="' + i + '" x="' + (L + i * bw) + '" y="0" width="' + bw + '" height="' + (H - B) + '" fill="transparent"/>';
+    });
+    $('chart').innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' + g + '</svg>';
+    $('legend').innerHTML = solar
+      ? '<span><i style="background:var(--pv)"></i>Eigenversorgung</span><span><i style="background:var(--grid)"></i>Netzbezug</span><span><i style="background:var(--exp)"></i>Einspeisung</span>'
+      : '<span><i style="background:var(--grid)"></i>Verbrauch</span>';
+    // ausgewählter Balken
+    if (selBar >= 0 && rows[selBar]) {
+      const r = rows[selBar], parts = ['Verbrauch ' + fE(r.cons), 'Netzbezug ' + fE(r.imp)];
+      if (solar) parts.push('Einspeisung ' + fE(r.exp));
+      if (s.has.pv) parts.push('PV ' + fE(r.pv));
+      $('hsel').textContent = XN[h.period](selBar) + ': ' + parts.join(' · ');
+    } else $('hsel').textContent = 'Balken antippen für Einzelwerte';
+    $('htot').innerHTML = kpiList(h.tot);
+    // Verbraucher im Zeitraum
+    const lsum = h.loads.reduce((a, l) => a + l.kwh, 0);
+    const lr = h.loads.map(l => ({ name: l.name, kind: l.kind, kwh: l.kwh }));
+    if (h.loads.length && h.tot.cons > 0) lr.push({ name: 'Sonstiges', kind: 'rest', kwh: Math.max(0, h.tot.cons - lsum) });
+    const lmax = Math.max(0.001, h.tot.cons, ...lr.map(l => l.kwh));
+    $('hload').innerHTML = lr.length ? '<h4>Verbraucher im Zeitraum</h4>' + lr.map(l => '<div class="ld" style="--c:' + KCOL[l.kind] + '"><span class="li">' + svgIcon(l.kind === 'rest' ? 'other' : l.kind)
+      + '</span><span class="ln2">' + esc(l.name) + '</span><span class="lv">' + fE(l.kwh) + (h.tot.cons > 0 ? ' · ' + nf(l.kwh / h.tot.cons * 100, 0) + ' %' : '') + '</span>'
+      + '<span class="lb"><i style="width:' + Math.round(l.kwh / lmax * 100) + '%"></i></span></div>').join('') : '';
+    const hints = [];
+    if (!h.archive) hints.push('Verläufe brauchen das Archiv: in der Instanz „Energiezähler im Archiv speichern“ einschalten.');
+    if (h.peak !== undefined && h.period === 'month' && h.peak) hints.push('Monatsspitze (Viertelstunde): ' + fKW(h.peak[0]) + ' am ' + dm(h.peak[1]) + ' ' + hm(h.peak[1]));
+    $('hhint').textContent = hints.join(' ');
+  }
+
+  // ---------- Zeichnen ----------
+  function render() {
+    if (!s) return;
+    listLayout();
+    document.documentElement.dataset.anim = s.anim ? '1' : '0';
+    drawFlow();
+    drawMini();
+    drawAlerts();
+    drawPeak();
+    drawLoads();
+    $('kpis').innerHTML = kpiList(s.today);
+    if (getComputedStyle($('hist')).display !== 'none') drawHist();
+  }
+
+  $('per').onclick = e => { const b = e.target.closest('button'); if (!b) return; sel = { p: b.dataset.p, o: 0 }; selBar = -1; histDrawn = ''; render(); };
+  $('prev').onclick = () => { sel = { p: sel.p, o: sel.o + 1 }; selBar = -1; histDrawn = ''; render(); };
+  $('next').onclick = () => { if (sel.o > 0) { sel = { p: sel.p, o: sel.o - 1 }; selBar = -1; histDrawn = ''; render(); } };
+  $('chart').onclick = e => { const r = e.target.closest('rect[data-i]'); if (!r) return; const i = +r.dataset.i; selBar = selBar === i ? -1 : i; histDrawn = ''; render(); };
+
+  // ---------- anpassungsfähige Ansicht (iPhone / iPad / Browser) ----------
+  // Gewählt wird die ausführlichste Ansicht, die ganz passt: alles → ohne Verlauf → knapp → nur Zahlen.
+  // Hohe Kacheln (z. B. vergrößert auf dem iPhone) zeigen alles und scrollen. Breite Kacheln: Verlauf rechts daneben.
+  let FORCE = null, fitting = false;
+  function listLayout() {
+    const de = document.documentElement, w = window.innerWidth || de.clientWidth, h = window.innerHeight || de.clientHeight;
+    de.dataset.narrow = w < 330 ? '1' : '0';
+    de.dataset.wide = w >= 700 && w >= h * 1.15 && FORCE !== 'mini' && FORCE !== 'micro' ? '1' : '0';
+    de.dataset.density = FORCE || 'full';
+    if (FORCE !== 'compact') $('flow').style.maxHeight = '';
+  }
+  const renderOnce = render;
+  render = function () {
+    if (fitting) return renderOnce();
+    fitting = true;
+    try {
+      const sc = $('wrap'), H = window.innerHeight || document.documentElement.clientHeight;
+      for (const d of ['full', 'mid', 'compact', 'mini', 'micro']) {
+        FORCE = d; renderOnce();
+        if (sc.scrollHeight <= viewH(sc) + 1 || d === 'micro') break;
+        if (d === 'full' && H >= 600) break;              // hohe Kachel: alles mit Scrollen
+        if (d === 'compact') {
+          // Flussbild so weit verkleinern, dass alles passt (mindestens 90 px hoch)
+          const f = $('flow'), over = sc.scrollHeight - viewH(sc), fh = f.getBoundingClientRect().height;
+          if (fh - over >= 90) { f.style.maxHeight = Math.floor(fh - over) + 'px'; if (sc.scrollHeight <= viewH(sc) + 1) break; }
+          f.style.maxHeight = '';
+        }
+      }
+    } finally { FORCE = null; fitting = false; }
+  };
+
+  // ---------- Leistung: gewählte Dichte merken ----------
+  // Die Suche über alle Dichten (mehrere Probe-Zeichnungen) läuft nur, wenn sich die Größe der Kachel ändert,
+  // der Inhalt nicht mehr passt oder deutlich kleiner wird (dann passt vielleicht eine ausführlichere Ansicht).
+  // Sonst wird genau einmal gezeichnet.
+  (function () {
+    const search = render;
+    let memo = null;
+    const scroller = () => document.querySelector('.wrap') || document.querySelector('.list');
+    render = function () {
+      if (fitting) return renderOnce();
+      const sc = scroller(), size = window.innerWidth + 'x' + window.innerHeight;
+      if (memo && memo.size === size) {
+        fitting = true;
+        try { FORCE = memo.d; renderOnce(); } finally { FORCE = null; fitting = false; }
+        const h = sc.scrollHeight, fits = h <= viewH(sc) + 1;
+        if (fits === memo.fits && (h >= memo.h - 8 || (fits && memo.d === 'full'))) return;
+      }
+      search();
+      const h = sc.scrollHeight, d = document.documentElement.dataset.density;
+      memo = { size, d, fits: h <= viewH(sc) + 1, h: memo && memo.size === size && memo.d === d ? Math.min(memo.h, h) : h };
+    };
+    // sobald die Schrift geladen ist, ändern sich die Maße: neu suchen
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { memo = null; render(); });
+  })();
+  let resizeT = null;
+  window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { histDrawn = ''; render(); }, 80); });
+  // Verlauf des aktuellen Zeitraums jede Minute auffrischen
+  setInterval(() => { if (s && sel.o === 0 && !document.hidden) render(); }, 60000);
+
+  // ---------- Touch (iPhone / iPad) ----------
+  document.addEventListener('touchstart', () => {}, { passive: true });  // :active-Rückmeldung auf iOS
+
+  // ---------- Leistung und Zuverlässigkeit ----------
+  // Mehrere Meldungen kurz hintereinander werden in einem Bild gezeichnet (requestAnimationFrame);
+  // ist die Kachel gerade nicht sichtbar, wird erst gezeichnet, wenn sie wieder sichtbar ist.
+  // Fehler werden abgefangen, mit einem kleinen Warnzeichen angezeigt und an Symcon gemeldet (Debug-Fenster der Instanz).
+  (function () {
+    const draw = render, receive = handleMessage, seen = new Set();
+    let frame = 0;
+    window.tileError = function (e) {
+      const msg = String((e && (e.message || (e.reason && e.reason.message))) || e).slice(0, 200);
+      console.error(e);
+      if (seen.has(msg)) return;
+      seen.add(msg);
+      const where = e && e.stack ? ' | ' + String(e.stack).split('\n').slice(0, 2).join(' ').slice(0, 160) : '';
+      try { requestAction('tile_error', msg + where); } catch (x) { /* Symcon nicht erreichbar */ }
+      let b = document.getElementById('tileErr');
+      if (!b) {
+        b = document.createElement('div');
+        b.id = 'tileErr';
+        b.style.cssText = 'position:fixed;right:6px;bottom:6px;width:18px;height:18px;border-radius:50%;background:#e5534b;color:#fff;'
+          + 'font:600 12px/18px sans-serif;text-align:center;z-index:99;cursor:help';
+        b.textContent = '!';
+        document.body.appendChild(b);
+      }
+      b.title = 'Anzeigefehler: ' + msg;
+    };
+    render = function () {
+      if (frame) return;
+      frame = requestAnimationFrame(() => { frame = 0; try { draw(); } catch (e) { tileError(e); } });
+    };
+    handleMessage = function (data) { try { receive(data); } catch (e) { tileError(e); } };
+    window.addEventListener('error', e => tileError(e.error || e.message));
+    window.addEventListener('unhandledrejection', e => tileError(e.reason));
+  })();
+</script>

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/TileFont.php';
+require_once __DIR__ . '/TileCore.php';
 
 require_once __DIR__ . '/KnxAuto.php';
 
@@ -13,6 +14,7 @@ class KlimaBase extends IPSModule
 {
     use KnxAuto;
     use TileFont;
+    use TileCore;
 
     // Datenpunkte, die per Gruppenadresse angelegt werden können:
     // Feld => [Name, KNX-DPT-Modul, Dimension (Unter-Typ), schreibend]
@@ -104,6 +106,7 @@ class KlimaBase extends IPSModule
     public function Create()
     {
         parent::Create();
+        $this->tileRegister();
         $this->RegisterPropertyString('Title', '');
         $this->RegisterPropertyString('ModeCoding', '20105');
         $this->RegisterPropertyFloat('MinTemp', 16);
@@ -243,6 +246,9 @@ class KlimaBase extends IPSModule
 
     public function RequestAction($Ident, $Value)
     {
+        if ($this->tileAction((string)$Ident, $Value)) {
+            return;
+        }
         switch ($Ident) {
             case 'power':
                 $this->write('PowerCtrlID', 'PowerStatID', (bool)$Value);
@@ -285,7 +291,7 @@ class KlimaBase extends IPSModule
                 break;
             case 'chart':
                 // Daten für das Diagramm an die Kachel schicken
-                $this->UpdateVisualizationValue(json_encode(['chart' => json_decode($this->GetChartData((int)$Value), true)]));
+                $this->UpdateVisualizationValue($this->tileJson(['chart' => json_decode($this->GetChartData((int)$Value), true)]));
                 break;
             case 'timers':
                 $t = json_decode((string)$Value, true);
@@ -642,7 +648,7 @@ class KlimaBase extends IPSModule
                 'points' => $this->series($ac, $id, $from, $to, $hours)
             ];
         }
-        return json_encode(['hours' => $hours, 'from' => $from, 'to' => $to, 'archive' => $ac > 0, 'series' => $series]);
+        return $this->tileJson(['hours' => $hours, 'from' => $from, 'to' => $to, 'archive' => $ac > 0, 'series' => $series]);
     }
 
     // Aktuelle Werte der Status-Objekte vom Gateway abfragen (KK_RequestStatus)
@@ -808,7 +814,7 @@ class KlimaBase extends IPSModule
             }
         }
 
-        return json_encode([
+        return $this->tileJson([
             'title'   => $this->ReadPropertyString('Title'),
             'power'   => (bool)$this->read('PowerStatID', 'PowerCtrlID'),
             'mode'    => $mode,
@@ -844,8 +850,4 @@ class KlimaBase extends IPSModule
         ]);
     }
 
-    protected function push(): void
-    {
-        $this->UpdateVisualizationValue($this->buildState());
-    }
 }

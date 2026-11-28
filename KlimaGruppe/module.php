@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../libs/TileFont.php';
+require_once __DIR__ . '/../libs/TileCore.php';
 
 /**
  * KlimaGruppe: fasst mehrere KlimaKachel-Instanzen (Innengeräte eines Raums)
@@ -11,6 +12,7 @@ require_once __DIR__ . '/../libs/TileFont.php';
 class KlimaGruppe extends IPSModule
 {
     use TileFont;
+    use TileCore;
 
     private const KK_GUID = '{B3F6A912-4D7E-4C58-9A21-6E0D8C3F5B74}';
     private const FORWARD = ['power', 'setpoint', 'mode', 'fan', 'vane', 'swing', 'filterReset', 'errReset'];
@@ -20,6 +22,7 @@ class KlimaGruppe extends IPSModule
     public function Create()
     {
         parent::Create();
+        $this->tileRegister();
         $this->RegisterPropertyString('Title', 'Raum');
         $this->RegisterPropertyString('Units', '[]');
         $this->RegisterPropertyBoolean('ShowLock', true);
@@ -76,6 +79,9 @@ class KlimaGruppe extends IPSModule
 
     public function RequestAction($Ident, $Value)
     {
+        if ($this->tileAction((string)$Ident, $Value)) {
+            return;
+        }
         switch ($Ident) {
             case 'lock':
                 // Sperre pro Gerät: an alle Geräte der Gruppe senden
@@ -102,7 +108,7 @@ class KlimaGruppe extends IPSModule
                 $this->syncUnits((int)$this->GetBuffer('RefUnit'));
                 break;
             case 'chart':
-                $this->UpdateVisualizationValue(json_encode(['chart' => $this->chartData((int)$Value)]));
+                $this->UpdateVisualizationValue($this->tileJson(['chart' => $this->chartData((int)$Value)]));
                 break;
             case 'timers':
                 $t = json_decode((string)$Value, true);
@@ -432,7 +438,7 @@ class KlimaGruppe extends IPSModule
         $lock = $locks ? !in_array(false, $locks, true) : null;
         $lockMixed = $locks && in_array(true, $locks, true) && in_array(false, $locks, true);
 
-        return json_encode([
+        return $this->tileJson([
             'title'   => $this->ReadPropertyString('Title'),
             'total'   => $total,
             'onCount' => count($on),
@@ -486,8 +492,4 @@ class KlimaGruppe extends IPSModule
         ]);
     }
 
-    private function push(): void
-    {
-        $this->UpdateVisualizationValue($this->buildState());
-    }
 }

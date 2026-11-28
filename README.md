@@ -1,6 +1,6 @@
 # Symcon-Module
 
-Module für IP-Symcon ab Version 7 (getestet für 9.x), Kachel-Visualisierung.
+Module für IP-Symcon ab Version 7.1 (Kachel-Visualisierung mit HTML-SDK, entwickelt für 9.x).
 
 - **LampenListe**: mehrere Lampen in einer Kachel als Liste (Schalten, Dimmer, Tunable White, RGBW)
 - **KlimaKachel**: ein Klima-Innengerät über das Intesis/HMS-Gateway IN776-MHI per KNX (runder Temperatur-Slider, Betriebsart, Lüfter, Lamellen, Meldungen, Fernbedienungssperre, Zeitschaltuhr)
@@ -13,6 +13,62 @@ Module für IP-Symcon ab Version 7 (getestet für 9.x), Kachel-Visualisierung.
 - **Szenen**: Szenen der Symcon-Szenensteuerung als Kachel aufrufen, aktive Szene hervorgehoben, optional per langem Druck speichern
 - **StatusZentrale**: alle Lichter des Hauses auf einen Blick, nach Räumen, mit „Alle aus“, „Raum aus“ und „Status abfragen“
 - **Bewegungsmelder**: schaltet bei Bewegung je nach Uhrzeit eine Szene oder Lampen, mit Nachlaufzeit, Helligkeitsbedingung und Sperre; alles in der Kachel einstellbar
+- **EnergieDashboard**: Energiefluss und Verbrauch für Einfamilienhaus oder Gewerbe/Industrie – Netz, PV, Speicher, Wallbox, Wärmepumpe, Heizstab und weitere Verbraucher; Tag/Woche/Monat/Jahr, Autarkie, Kosten und Lastspitze
+
+## Energie-Dashboard
+
+**Für wen:** Ein Einfamilienhaus mit PV, Speicher, Wallbox, Wärmepumpe und Heizstab oder ein Gewerbe- bzw. Industriebetrieb mit Lastspitze und vielen Verbrauchern. Unter „Gebäude“ wählst du „Einfamilienhaus“ oder „Gewerbe / Industrie“.
+
+**Quellen:** Je Wert wählst du entweder eine vorhandene Variable (Wechselrichter, Zähler, Modbus, Shelly …) oder trägst eine KNX-Gruppenadresse ein (Leistung DPT 14.056 in W, Zähler DPT 13.013 in kWh, Ladezustand DPT 5.001). Einheiten (W/kW/MW, Wh/kWh/MWh) erkennt das Modul am Profil; bei Bedarf lassen sie sich je Wert festlegen.
+
+| Bereich | Eintragen |
+|---|---|
+| Netzanschluss (Pflicht) | Leistung (Vorzeichen wählbar), optional Zähler für Bezug und Einspeisung |
+| PV-Anlage | einer oder mehrere Wechselrichter: Leistung, optional Zähler |
+| Batteriespeicher | Leistung (Vorzeichen wählbar), Ladezustand |
+| Verbraucher | Wallbox, Wärmepumpe, Heizstab oder sonstige: Leistung, optional Zähler |
+| Kosten | Arbeitspreis, Einspeisevergütung, Leistungspreis (Gewerbe) |
+| Lastspitze | Grenze für das Viertelstunden-Mittel, Vorwarnung, Benachrichtigung |
+
+**In der Kachel:**
+- **Energiefluss:** PV, Netz, Speicher und Haus bzw. Betrieb, mit Richtung (Bezug/Einspeisung, Laden/Entladen).
+- **Verbraucher jetzt:** Leistung je Verbraucher. Was nicht gemessen wird, erscheint als „Sonstiges“.
+- **Heute:** Verbrauch, Netzbezug, Einspeisung, PV, Speicher, Autarkie, Eigenverbrauch und Kosten.
+- **Verlauf:** Tag, Woche, Monat und Jahr, mit ‹ › auch zurückliegende Zeiträume. Oberhalb der Achse steht der Verbrauch (Eigenversorgung und Netzbezug), unterhalb die Einspeisung. Ein Balken lässt sich antippen; dazu kommen Summen und der Anteil je Verbraucher.
+- **Lastspitze (Gewerbe):** Mittel der laufenden Viertelstunde, Prognose für ihr Ende, Grenze und Monatsspitze. Optional zeigt die Karte den Leistungspreis, der sich aus der Monatsspitze ergibt.
+
+**So rechnet das Modul:**
+- **Abrechnung:** Alle 10 Sekunden wird abgerechnet. Zählerstände haben Vorrang; ohne Zähler rechnet das Modul Leistung × Zeit. Zählerrücksprünge und unplausible Sprünge werden ignoriert. Lücken über 15 Minuten werden nicht hochgerechnet.
+- **Eigene Zähler:** Daraus entstehen eigene Zähler (kWh): Netzbezug, Einspeisung, PV-Erzeugung, Verbrauch, Speicher geladen/entladen und je Verbraucher. Sie werden alle 5 Minuten im Archiv als „Zähler“ gespeichert, jeweils kurz vor der vollen 5-Minuten-Grenze, damit Stunden und Tage stimmen. Die Verläufe kommen aus diesen Zählern, und du kannst sie auch in Symcon selbst verwenden.
+- **Verbrauch:** Verbrauch = Netzbezug − Einspeisung + PV + Entladen − Laden.
+- **Lastspitze:** Das Viertelstunden-Mittel kommt aus dem Netzbezug der laufenden Viertelstunde (:00/:15/:30/:45). Die Prognose ist Energie bisher plus aktuelle Leistung mal Restzeit. In die Monatsspitze zählen nur vollständig erfasste Viertelstunden.
+
+**Für Automationen** (Statusvariablen):
+- **Leistung:** „Verbrauch“, „Netz“, „PV-Überschuss“ (aktuelle Einspeisung, z. B. für Überschussladen oder den Heizstab), „PV-Leistung“, „Speicher“.
+- **Quoten:** „Autarkie heute“ und „Eigenverbrauch heute“.
+- **Gewerbe:** „Viertelstunde Ø“, „Prognose“, „Monatsspitze“ und „Lastspitze droht“. Die letzte eignet sich, um z. B. Heizstab oder Wallbox abzuschalten.
+
+**Kachelgrößen:**
+- **Volle Ansicht:** hoch (z. B. vergrößert auf dem iPhone) mit Verlauf, breit zweispaltig.
+- **Mittlere Kachel:** Flussbild und Kennzahlen.
+- **Kleine Kachel:** nur die wichtigsten Zahlen.
+
+Die Kachel wird höchstens alle 2 Sekunden aktualisiert; der Wert ist in der Instanz einstellbar.
+
+## Leistung und Zuverlässigkeit (ab Version 4.0, alle Module)
+
+- **Gebündelte Updates:** Viele Meldungen kurz hintereinander, z. B. „Alle aus“ mit 20 Rückmeldungen, erzeugen nur wenige Kachel-Updates. Das erste geht sofort raus, der Rest gesammelt; beim Energie-Dashboard höchstens alle 2 Sekunden (einstellbar).
+- **Keine Wiederholungen:** Unveränderte Zustände, z. B. aus zyklischen Statusmeldungen vom Bus, werden nicht erneut gesendet.
+- **Reihenfolge:** Bei gleichzeitigen Meldungen sorgt ein Semaphor dafür, dass kein älterer Zustand einen neueren überholt.
+- **Zeichnen:** Die Kachel zeichnet höchstens einmal pro Bild, und nicht sichtbare Kacheln zeichnen erst, wenn sie wieder sichtbar sind. Die passende Ansicht wird nur neu gesucht, wenn sich Größe oder Inhalt wirklich ändern. Im Test sank die Zeit für 100 Meldungen am Stück bei einer Liste mit 24 Einträgen von etwa 550 ms auf etwa 5 ms.
+- **Fehler:** Ein Anzeigefehler legt die Kachel nicht mehr lahm. Sie zeigt ein kleines rotes Warnzeichen und meldet den Fehler an Symcon: im Debug-Fenster der Instanz und höchstens einmal pro Stunde im Meldungsfenster.
+- **Robustes JSON:** Ungültige Zeichen, z. B. aus KNX-Texten, führen nicht mehr zu einer leeren Kachel.
+
+**Neu für Automationen und Benachrichtigungen:**
+- **Status-Zentrale:** „Lichter an (Anzahl)“ und „Licht an“.
+- **Fenster, Türen, Tore:**
+  - Statusvariablen „Offen (Anzahl)“ und „Etwas offen“.
+  - Optional eine Push-Benachrichtigung über die Kachel-Visualisierung, wenn etwas länger als eingestellt offen ist: einmal je Öffnung. Tippen auf die Benachrichtigung öffnet die Kachel.
 
 ## Szenen
 
@@ -39,6 +95,12 @@ Die Lampen-Liste hat dafür drei neue Funktionen: `LL_GetLights`, `LL_GetVariabl
 ## Bewegungsmelder
 
 **In der Instanz** (einmalig, technisch):
+- **Welche Lampen kann dieser Melder schalten?**
+  - **Lampen eines Raums:** Wähle die Lampen-Liste des Raums. Bleibt das Feld leer, nimmt der Melder die Lampen-Liste aus seiner eigenen Kategorie, z. B. „EG › Flur“.
+  - **Lampen mehrerer Räume:** Wähle mehrere Lampen-Listen aus.
+  - **Alle Lampen:** Der Melder bietet die Lampen aller Lampen-Listen an.
+
+  Nur die so gewählten Lampen stehen in der Kachel zur Auswahl, und nur diese werden geschaltet. Unter der Auswahl zeigt die Instanz, aus welchen Lampen-Listen die Lampen gerade kommen.
 - **Melder:** einer oder mehrere Melder eines Bereichs. Es genügt Bewegung an einem Melder. Je Melder gibst du an:
   - die Gruppenadresse für Bewegung (DPT 1.001) oder eine vorhandene Variable,
   - optional die Helligkeit (DPT 9.004 Lux),
@@ -50,7 +112,7 @@ Die Lampen-Liste hat dafür drei neue Funktionen: `LL_GetLights`, `LL_GetVariabl
 - **Zeitfenster:** z. B. Tag 6–22 und Nacht 22–6, frei wählbar und auch über Mitternacht. Die farbige Tagesleiste zeigt, welches Zeitfenster wann gilt. Überschneiden sich Zeitfenster, gilt das obere; mit dem Pfeil änderst du den Vorrang. Außerhalb aller Zeitfenster schaltet Bewegung nichts.
 - **Bei Bewegung:**
   - eine **Szene** aus der Symcon-Szenensteuerung,
-  - **Lampen** aus deinen Lampen-Listen, dimmbare Lampen mit wählbarer Helligkeit,
+  - **Lampen** des Raums, mit „Alle“ bzw. „Keine“ für den ganzen Raum, dimmbare Lampen mit wählbarer Helligkeit,
   - oder **nichts**.
   
   Optional gilt das „nur wenn es dunkel ist“.
@@ -166,7 +228,9 @@ Weichen die Geräte voneinander ab, zeigt die Kachel „≠ … · angleichen“
 Mit „Abweichungen automatisch angleichen“ übernimmt das Modul eine Bedienung an einem einzelnen Gerät (z. B. Fernbedienung) nach 15 Sekunden für alle Geräte des Raums.
 Im Status-Fenster lässt sich jedes Gerät auch einzeln ein- und ausschalten.
 
-## Anpassungsfähige Ansichten für iPhone, iPad und Browser (ab Version 3.3)
+## Anpassungsfähige Ansichten für iPhone, iPad und Browser (ab Version 3.3, korrigiert in 3.7)
+
+Seit Version 3.7 messen die Kacheln den Platz an der sichtbaren Höhe der Kachel. Bis 3.6 zeigte die echte Visualisierung immer die größte Ansicht, wenn Symcon der Seite keine feste Höhe gab; im Test fiel das nicht auf.
 
 Die Größe einer Kachel legst du in der Visualisierung fest. Symcon speichert sie je Anzeigeprofil (Computer, Tablet, Mobil) und je Ausrichtung (hoch/quer). Ein Modul kann sie nicht vorgeben. Die Kacheln messen den verfügbaren Platz und zeigen die umfangreichste Ansicht, die vollständig hineinpasst.
 

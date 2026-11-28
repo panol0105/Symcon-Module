@@ -1,7 +1,8 @@
 <style>
   :root { --mc:#2563eb; --txt:#2f3437; --sub:#6b7280; --cell:#eef2f8; --line:#e3e8ef;
           --ok:#1a9a46; --okbg:#e5f5ea; --warn:#d97706; --warnbg:#fff1dc; --err:#d6204e; --errbg:#fdeaf0;
-          --head:48px; /* Platz für die Kopfzeile, die Symcon über jede Kachel legt */ }
+          --head:max(48px, var(--margin-top, 0px)); /* Platz für die Kopfzeile, die Symcon über jede Kachel legt */ }
+  html, body { height:100%; }
   body { margin:0; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; color:var(--txt); }
   button, input, select { font-family:inherit; }
   .wrap { display:flex; flex-direction:column; align-items:center; gap:10px; height:100%; box-sizing:border-box; padding:var(--head) 16px 14px; overflow-y:auto; }
@@ -143,7 +144,7 @@
   html[data-narrow='1'] .frow .fv { order:-1; flex-basis:100%; }
   /* xs: Sollwert, −/+, Ein/Aus, Warnhinweis */
   html[data-size^=xs] .top, html[data-size^=xs] .chips, html[data-size^=xs] #sideC > :not(.fbh), html[data-size=xs0] .fbh { display:none !important; }
-  html[data-size^=xs] .wrap { padding-bottom:8px; justify-content:center; gap:8px; }
+  html[data-size^=xs] .wrap { padding-bottom:8px; justify-content:safe center; gap:8px; }
   html[data-size^=xs] .mini { padding:8px 10px; gap:6px; }
   html[data-size^=xs] .mini .btn:not(.malert) { width:36px; height:36px; }
   html[data-size^=xs] .mini b { font-size:28px; }
@@ -256,6 +257,9 @@
 </div>
 
 <script>
+  // sichtbare Höhe der Kachel – unabhängig davon, ob Symcon html/body eine feste Höhe gibt
+  const viewH = el => Math.min(el.clientHeight, window.innerHeight || document.documentElement.clientHeight);
+
   const ICON = {"lock": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"5\" y=\"11\" width=\"14\" height=\"10\" rx=\"2\"/><path d=\"M8 11V7a4 4 0 0 1 8 0v4\"/></svg>", "unlock": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"5\" y=\"11\" width=\"14\" height=\"10\" rx=\"2\"/><path d=\"M8 11V7a4 4 0 0 1 7.5-2\"/></svg>", "power": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 3v8\"/><path d=\"M7 6.3a7 7 0 1 0 10 0\"/></svg>", "sun": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4\"/></svg>", "snow": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 2v20M4.9 7l14.2 10M4.9 17L19.1 7\"/><path d=\"M9 4l3 2 3-2M9 20l3-2 3 2\"/></svg>", "fan": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"1.5\"/><path d=\"M12 10.5c0-4 1-7 4-7s3 4-1.5 6.5M13.5 12c4 0 7 1 7 4s-4 3-6.5-1.5M12 13.5c0 4-1 7-4 7s-3-4 1.5-6.5M10.5 12c-4 0-7-1-7-4s4-3 6.5 1.5\"/></svg>", "drop": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z\"/></svg>", "auto": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M20 12a8 8 0 1 1-2.3-5.6\"/><path d=\"M20 4v4h-4\"/></svg>"};
   const CX = 100, CY = 100, R = 80, START = 135, SWEEP = 270;
   const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];
@@ -691,7 +695,25 @@
       if (mp.innerHTML !== pw.innerHTML) mp.innerHTML = pw.innerHTML;
     }
   }
+  // ---------- Leistung: Ansichtssuche nur bei Änderungen ----------
+  // Gleiche Größe, gleicher Aufbau und es passt noch: nichts neu messen (nur die Mini-Taste abgleichen).
+  let layoutSig = '';
   function layout() {
+    const wrap = $('wrap');
+    const sig = window.innerWidth + 'x' + window.innerHeight + '|' + wrap.getElementsByTagName('*').length + '|'
+      + ($('fbh') && s && s.fhas && s.fhas.any ? 1 : 0) + '|' + (document.querySelector('#chips .warn, #chips .err') ? 1 : 0);
+    if (sig === layoutSig && wrap.scrollHeight <= viewH(wrap) + 1 && wrap.scrollWidth <= wrap.clientWidth + 1) {
+      syncMini();
+      return;
+    }
+    layoutSearch();
+    layoutSig = window.innerWidth + 'x' + window.innerHeight + '|' + wrap.getElementsByTagName('*').length + '|'
+      + ($('fbh') && s && s.fhas && s.fhas.any ? 1 : 0) + '|' + (document.querySelector('#chips .warn, #chips .err') ? 1 : 0);
+  }
+
+  // sobald die Schrift geladen ist, ändern sich die Maße: neu suchen
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { layoutSig = ''; layout(); });
+  function layoutSearch() {
     const de = document.documentElement, wrap = $('wrap');
     const W = window.innerWidth || de.clientWidth, H = window.innerHeight || de.clientHeight;
     if (!W || !H) return;
@@ -701,7 +723,7 @@
     de.dataset.alert = document.querySelector('#chips .warn, #chips .err') ? '1' : '0';
     syncMini();
     const wideOK = W >= 460 && W >= H * 1.25;
-    const fits = () => wrap.scrollHeight <= wrap.clientHeight + 1 && wrap.scrollWidth <= wrap.clientWidth + 1;
+    const fits = () => wrap.scrollHeight <= viewH(wrap) + 1 && wrap.scrollWidth <= wrap.clientWidth + 1;
     for (const size of SIZES) {
       // Querformat nur, wenn rechts etwas steht (bei s / xs nur mit FBH-Karte)
       const wide = wideOK && size !== 'xs0' && ((size !== 's' && size !== 'xs') || fbh === 1);
@@ -712,7 +734,7 @@
         if (d < 150) continue;
         de.style.setProperty('--dial', d + 'px');
         if (fits()) return;
-        d -= wrap.scrollHeight - wrap.clientHeight;
+        d -= wrap.scrollHeight - viewH(wrap);
         if (d < 150) continue;
         de.style.setProperty('--dial', d + 'px');
         if (fits()) return;
@@ -751,4 +773,38 @@
 
   // ---------- Touch (iPhone / iPad) ----------
   document.addEventListener('touchstart', () => {}, { passive: true });  // :active-Rückmeldung auf iOS
+
+  // ---------- Leistung und Zuverlässigkeit ----------
+  // Mehrere Meldungen kurz hintereinander werden in einem Bild gezeichnet (requestAnimationFrame);
+  // ist die Kachel gerade nicht sichtbar, wird erst gezeichnet, wenn sie wieder sichtbar ist.
+  // Fehler werden abgefangen, mit einem kleinen Warnzeichen angezeigt und an Symcon gemeldet (Debug-Fenster der Instanz).
+  (function () {
+    const draw = render, receive = handleMessage, seen = new Set();
+    let frame = 0;
+    window.tileError = function (e) {
+      const msg = String((e && (e.message || (e.reason && e.reason.message))) || e).slice(0, 200);
+      console.error(e);
+      if (seen.has(msg)) return;
+      seen.add(msg);
+      const where = e && e.stack ? ' | ' + String(e.stack).split('\n').slice(0, 2).join(' ').slice(0, 160) : '';
+      try { requestAction('tile_error', msg + where); } catch (x) { /* Symcon nicht erreichbar */ }
+      let b = document.getElementById('tileErr');
+      if (!b) {
+        b = document.createElement('div');
+        b.id = 'tileErr';
+        b.style.cssText = 'position:fixed;right:6px;bottom:6px;width:18px;height:18px;border-radius:50%;background:#e5534b;color:#fff;'
+          + 'font:600 12px/18px sans-serif;text-align:center;z-index:99;cursor:help';
+        b.textContent = '!';
+        document.body.appendChild(b);
+      }
+      b.title = 'Anzeigefehler: ' + msg;
+    };
+    render = function () {
+      if (frame) return;
+      frame = requestAnimationFrame(() => { frame = 0; try { draw(); } catch (e) { tileError(e); } });
+    };
+    handleMessage = function (data) { try { receive(data); } catch (e) { tileError(e); } };
+    window.addEventListener('error', e => tileError(e.error || e.message));
+    window.addEventListener('unhandledrejection', e => tileError(e.reason));
+  })();
 </script>

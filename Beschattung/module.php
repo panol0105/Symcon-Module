@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../libs/KnxAuto.php';
 require_once __DIR__ . '/../libs/TileFont.php';
+require_once __DIR__ . '/../libs/TileCore.php';
 require_once __DIR__ . '/../libs/ListPart.php';
 
 /**
@@ -14,6 +15,7 @@ class Beschattung extends IPSModule
 {
     use KnxAuto;
     use TileFont;
+    use TileCore;
     use ListPart;
 
     protected function listRoles(): array
@@ -31,6 +33,7 @@ class Beschattung extends IPSModule
     public function Create()
     {
         parent::Create();
+        $this->tileRegister();
         $this->RegisterPropertyString('Items', '[]');
         $this->RegisterPropertyInteger('KnxGateway', 0);
         $this->RegisterAttributeString('KnxHash', '');
@@ -57,7 +60,7 @@ class Beschattung extends IPSModule
     public function GetConfigurationForm()
     {
         $ga = fn ($cap, $name, $w) => ['caption' => $cap, 'name' => $name, 'width' => $w, 'add' => '', 'edit' => ['type' => 'ValidationTextBox']];
-        return json_encode([
+        return $this->tileJson([
             'status'   => $this->listStatusCodes(),
             'elements' => [
                 ['type' => 'ExpansionPanel', 'caption' => 'KNX-Gruppenadressen', 'expanded' => true, 'items' => $this->knxGatewayElements()],
@@ -91,6 +94,9 @@ class Beschattung extends IPSModule
     // Idents: up_2, down_2, stop_2, pos_2 (0–100), slat_2 (0–100), all_up, all_down
     public function RequestAction($Ident, $Value)
     {
+        if ($this->tileAction((string)$Ident, $Value)) {
+            return;
+        }
         if ($Ident === 'check') {
             $this->listRefreshMissing();
             $this->push();
@@ -200,11 +206,7 @@ class Beschattung extends IPSModule
                 'run'     => $run
             ];
         }
-        return json_encode(['items' => $out, 'missing' => $this->listMissing()]);
+        return $this->tileJson(['items' => $out, 'missing' => $this->listMissing()]);
     }
 
-    private function push(): void
-    {
-        $this->UpdateVisualizationValue($this->buildState());
-    }
 }

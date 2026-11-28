@@ -1,7 +1,8 @@
 <style>
   :root { --txt:#2f3437; --sub:#6b7280; --cell:#eef2f8; --line:#e3e8ef; --mc:#2f6fdf; --mcbg:#e6eefc;
           --ok:#1a9a46; --okbg:#e5f5ea; --warn:#b45309; --warnbg:#fff4e0; --err:#e5534b; --errbg:#fdecec;
-          --head:48px; /* Platz für die Kopfzeile, die Symcon über jede Kachel legt */ }
+          --head:max(48px, var(--margin-top, 0px)); /* Platz für die Kopfzeile, die Symcon über jede Kachel legt */ }
+  html, body { height:100%; }
   body { margin:0; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; color:var(--txt); }
   button, input { font-family:inherit; }
   svg { fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
@@ -83,7 +84,9 @@
   .seg button.act { background:#fff; font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,.08); color:var(--mc); }
   .pick { margin-top:8px; border:1px solid var(--line); border-radius:12px; max-height:220px; overflow:auto; }
   .pick:empty { display:none; }
-  .pg { font-size:11px; font-weight:600; color:var(--sub); padding:8px 12px 4px; background:#f8fafc; position:sticky; top:0; }
+  .pg { display:flex; align-items:center; font-size:11px; font-weight:600; color:var(--sub); padding:8px 12px 4px; background:#f8fafc; position:sticky; top:0; }
+  .pg span { flex:1; }
+  .pall { border:none; background:none; color:var(--mc); font-size:12px; font-weight:600; cursor:pointer; padding:2px 0 2px 10px; }
   .pi { display:flex; align-items:center; gap:10px; padding:9px 12px; font-size:14px; cursor:pointer; border-top:1px solid #f1f4f8; }
   .pi:active { background:var(--cell); }
   .pi .ck { width:20px; height:20px; border-radius:6px; border:2px solid #c8d1dd; flex:none; display:flex; align-items:center; justify-content:center; color:#fff; }
@@ -132,7 +135,7 @@
   html[data-density=compact] .stat { padding:8px 10px; }
   html[data-density=compact] .sico { width:38px; height:38px; }
   html[data-density=summary] .tl, html[data-density=summary] .rules, html[data-density=summary] .add, html[data-density=summary] .hint { display:none !important; }
-  html[data-density=summary] .wrap, html[data-density=mini] .wrap { justify-content:center; }
+  html[data-density=summary] .wrap, html[data-density=mini] .wrap { justify-content:safe center; }
   html[data-density=mini] .tl, html[data-density=mini] .rules, html[data-density=mini] .add, html[data-density=mini] .hint, html[data-density=mini] .now, html[data-density=mini] .sv small { display:none !important; }
   html[data-density=mini] .stat { padding:8px 10px; gap:8px; }
   html[data-density=mini] .sico { width:34px; height:34px; }
@@ -221,6 +224,9 @@
 </div>
 
 <script>
+  // sichtbare Höhe der Kachel – unabhängig davon, ob Symcon html/body eine feste Höhe gibt
+  const viewH = el => Math.min(el.clientHeight, window.innerHeight || document.documentElement.clientHeight);
+
   const $ = id => document.getElementById(id);
   const COLORS = ['#2f6fdf', '#7c5cd6', '#0e9aa7', '#1a9a46', '#c2417a', '#5b6b82', '#a16207', '#3f51b5'];
   const I = {
@@ -424,9 +430,21 @@
     if (a.t === 'scene') scenePicker(pick, a.scene, k => { a.scene = k; drawEdit(); });
     else if (a.t === 'lights') {
       pick.innerHTML = '';
-      if (!s.rooms.length) pick.innerHTML = '<div class="pempty">Keine Lampen gefunden. Lampen kommen aus deinen Lampen-Listen.</div>';
+      if (!s.rooms.length) pick.innerHTML = '<div class="pempty">' + (s.roomMode === 'none' || s.roomMode === 'rooms'
+        ? 'Diesem Melder ist noch kein Raum zugeordnet. In der Instanz unter „Welche Lampen …“ den Raum wählen.'
+        : 'Keine Lampen gefunden. Lampen kommen aus deinen Lampen-Listen.') + '</div>';
       s.rooms.forEach(r => {
-        const h = document.createElement('div'); h.className = 'pg'; h.textContent = r.name; pick.appendChild(h);
+        const h = document.createElement('div'); h.className = 'pg';
+        h.innerHTML = '<span></span><button class="pall"></button>';
+        h.firstChild.textContent = r.name;
+        const all = r.lights.every(l => a.lights.includes(l.k));
+        h.lastChild.textContent = all ? 'Keine' : 'Alle';
+        h.lastChild.onclick = () => {
+          const keys = r.lights.map(l => l.k);
+          a.lights = all ? a.lights.filter(k => !keys.includes(k)) : [...new Set([...a.lights, ...keys])];
+          drawEdit();
+        };
+        pick.appendChild(h);
         r.lights.forEach(l => pick.appendChild(pickItem(l.name, l.dim ? 'dimmbar' : '', a.lights.includes(l.k), false, () => {
           a.lights = a.lights.includes(l.k) ? a.lights.filter(k => k !== l.k) : [...a.lights, l.k]; drawEdit();
         })));
@@ -505,17 +523,42 @@
       const H = window.innerHeight || document.documentElement.clientHeight;
       for (const d of ['full', 'compact', 'summary', 'mini']) {
         FORCE = d; renderOnce();
-        if (sc.scrollHeight <= sc.clientHeight + 1 || d === 'mini') break;
+        if (sc.scrollHeight <= viewH(sc) + 1 || d === 'mini') break;
         // hohe Kachel: ausführliche Zeitfenster mit Scrollen
         if (d === 'full' && H >= 520) break;
         // kompakt mit Scrollen ist besser als nur die Übersicht, wenn wenigstens ein Zeitfenster sichtbar ist
         if (d === 'compact') {
           const r = document.querySelector('.rule');
-          if (r && r.getBoundingClientRect().bottom <= sc.getBoundingClientRect().bottom) break;
+          if (r && r.getBoundingClientRect().bottom <= Math.min(sc.getBoundingClientRect().bottom, window.innerHeight)) break;
         }
       }
     } finally { FORCE = null; fitting = false; }
   };
+
+  // ---------- Leistung: gewählte Dichte merken ----------
+  // Die Suche über alle Dichten (mehrere Probe-Zeichnungen) läuft nur, wenn sich die Größe der Kachel ändert,
+  // der Inhalt nicht mehr passt oder deutlich kleiner wird (dann passt vielleicht eine ausführlichere Ansicht).
+  // Sonst wird genau einmal gezeichnet.
+  (function () {
+    const search = render;
+    let memo = null;
+    const scroller = () => document.querySelector('.wrap') || document.querySelector('.list');
+    render = function () {
+      if (fitting) return renderOnce();
+      const sc = scroller(), size = window.innerWidth + 'x' + window.innerHeight;
+      if (memo && memo.size === size) {
+        fitting = true;
+        try { FORCE = memo.d; renderOnce(); } finally { FORCE = null; fitting = false; }
+        const h = sc.scrollHeight, fits = h <= viewH(sc) + 1;
+        if (fits === memo.fits && (h >= memo.h - 8 || (fits && memo.d === 'full'))) return;
+      }
+      search();
+      const h = sc.scrollHeight, d = document.documentElement.dataset.density;
+      memo = { size, d, fits: h <= viewH(sc) + 1, h: memo && memo.size === size && memo.d === d ? Math.min(memo.h, h) : h };
+    };
+    // sobald die Schrift geladen ist, ändern sich die Maße: neu suchen
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { memo = null; render(); });
+  })();
   let resizeT = null;
   window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(render, 80); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => render());
@@ -558,4 +601,38 @@
   }, true));
   new MutationObserver(() => document.querySelectorAll('input[type=range]').forEach(bindRange)).observe(document.body, { childList: true, subtree: true });
   document.querySelectorAll('input[type=range]').forEach(bindRange);
+
+  // ---------- Leistung und Zuverlässigkeit ----------
+  // Mehrere Meldungen kurz hintereinander werden in einem Bild gezeichnet (requestAnimationFrame);
+  // ist die Kachel gerade nicht sichtbar, wird erst gezeichnet, wenn sie wieder sichtbar ist.
+  // Fehler werden abgefangen, mit einem kleinen Warnzeichen angezeigt und an Symcon gemeldet (Debug-Fenster der Instanz).
+  (function () {
+    const draw = render, receive = handleMessage, seen = new Set();
+    let frame = 0;
+    window.tileError = function (e) {
+      const msg = String((e && (e.message || (e.reason && e.reason.message))) || e).slice(0, 200);
+      console.error(e);
+      if (seen.has(msg)) return;
+      seen.add(msg);
+      const where = e && e.stack ? ' | ' + String(e.stack).split('\n').slice(0, 2).join(' ').slice(0, 160) : '';
+      try { requestAction('tile_error', msg + where); } catch (x) { /* Symcon nicht erreichbar */ }
+      let b = document.getElementById('tileErr');
+      if (!b) {
+        b = document.createElement('div');
+        b.id = 'tileErr';
+        b.style.cssText = 'position:fixed;right:6px;bottom:6px;width:18px;height:18px;border-radius:50%;background:#e5534b;color:#fff;'
+          + 'font:600 12px/18px sans-serif;text-align:center;z-index:99;cursor:help';
+        b.textContent = '!';
+        document.body.appendChild(b);
+      }
+      b.title = 'Anzeigefehler: ' + msg;
+    };
+    render = function () {
+      if (frame) return;
+      frame = requestAnimationFrame(() => { frame = 0; try { draw(); } catch (e) { tileError(e); } });
+    };
+    handleMessage = function (data) { try { receive(data); } catch (e) { tileError(e); } };
+    window.addEventListener('error', e => tileError(e.error || e.message));
+    window.addEventListener('unhandledrejection', e => tileError(e.reason));
+  })();
 </script>

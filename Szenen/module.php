@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../libs/TileFont.php';
+require_once __DIR__ . '/../libs/TileCore.php';
 
 /**
  * Szenen: Szenen aus Instanzen der Symcon-Szenensteuerung (SZS) als Kachel aufrufen.
@@ -11,10 +12,12 @@ require_once __DIR__ . '/../libs/TileFont.php';
 class Szenen extends IPSModule
 {
     use TileFont;
+    use TileCore;
 
     public function Create()
     {
         parent::Create();
+        $this->tileRegister();
         $this->RegisterPropertyString('Groups', '[]');        // [{InstanceID, Title}]
         $this->RegisterPropertyBoolean('AllowSave', false);
         $this->RegisterPropertyBoolean('ShowTitles', true);
@@ -55,7 +58,7 @@ class Szenen extends IPSModule
 
     public function GetConfigurationForm()
     {
-        return json_encode([
+        return $this->tileJson([
             'status'   => [
                 ['code' => 102, 'icon' => 'active', 'caption' => 'Aktiv'],
                 ['code' => 201, 'icon' => 'inactive', 'caption' => 'Bitte mindestens eine Szenensteuerung auswählen'],
@@ -86,6 +89,9 @@ class Szenen extends IPSModule
      */
     public function RequestAction($Ident, $Value)
     {
+        if ($this->tileAction((string)$Ident, $Value)) {
+            return;
+        }
         if ($Ident === 'refresh') {
             $this->watch();
             $this->push();
@@ -262,7 +268,7 @@ class Szenen extends IPSModule
                 'activeName' => $activeName
             ];
         }
-        return json_encode([
+        return $this->tileJson([
             'groups'     => $groups,
             'allowSave'  => $this->ReadPropertyBoolean('AllowSave'),
             'showTitles' => $this->ReadPropertyBoolean('ShowTitles'),
@@ -272,8 +278,4 @@ class Szenen extends IPSModule
         ]);
     }
 
-    private function push(): void
-    {
-        $this->UpdateVisualizationValue($this->buildState());
-    }
 }

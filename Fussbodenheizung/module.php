@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../libs/KnxAuto.php';
 require_once __DIR__ . '/../libs/TileFont.php';
+require_once __DIR__ . '/../libs/TileCore.php';
 require_once __DIR__ . '/../libs/FbhPart.php';
 
 /**
@@ -12,11 +13,13 @@ class Fussbodenheizung extends IPSModule
 {
     use KnxAuto;
     use TileFont;
+    use TileCore;
     use FbhPart;
 
     public function Create()
     {
         parent::Create();
+        $this->tileRegister();
         $this->RegisterPropertyString('Title', '');
         $this->RegisterPropertyInteger('KnxGateway', 0);
         $this->RegisterPropertyBoolean('ChartLogging', true);
@@ -72,7 +75,7 @@ class Fussbodenheizung extends IPSModule
 
     public function GetConfigurationForm()
     {
-        return json_encode([
+        return $this->tileJson([
             'status'   => [
                 ['code' => 102, 'icon' => 'active', 'caption' => 'Aktiv'],
                 ['code' => 201, 'icon' => 'error', 'caption' => 'Mindestens eine Gruppenadresse konnte nicht angelegt werden (Details im Meldungen-Fenster)'],
@@ -96,13 +99,16 @@ class Fussbodenheizung extends IPSModule
 
     public function RequestAction($Ident, $Value)
     {
+        if ($this->tileAction((string)$Ident, $Value)) {
+            return;
+        }
         switch ($Ident) {
             case 'check':
                 $this->fbhCheckTimers(json_decode($this->ReadAttributeString('FbhTimers'), true) ?: []);
                 $this->refreshMissingStatus();
                 return;
             case 'chart':
-                $this->UpdateVisualizationValue(json_encode(['chart' => json_decode($this->GetChartData((int)$Value), true)]));
+                $this->UpdateVisualizationValue($this->tileJson(['chart' => json_decode($this->GetChartData((int)$Value), true)]));
                 return;
             case 'fstatus':
                 $this->fbhRequestStatus();
@@ -145,7 +151,7 @@ class Fussbodenheizung extends IPSModule
                 'points' => $this->series($ac, $id, $from, $to, $hours)
             ];
         }
-        return json_encode(['hours' => $hours, 'from' => $from, 'to' => $to, 'archive' => $ac > 0, 'series' => $series]);
+        return $this->tileJson(['hours' => $hours, 'from' => $from, 'to' => $to, 'archive' => $ac > 0, 'series' => $series]);
     }
 
     // ---------- intern ----------
@@ -231,11 +237,7 @@ class Fussbodenheizung extends IPSModule
 
     private function buildState(): string
     {
-        return json_encode($this->fbhState());
+        return $this->tileJson($this->fbhState());
     }
 
-    private function push(): void
-    {
-        $this->UpdateVisualizationValue($this->buildState());
-    }
 }
