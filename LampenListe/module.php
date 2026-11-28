@@ -155,7 +155,8 @@ class LampenListe extends IPSModule
                 'name' => (string)($l['Name'] ?? 'Lampe'),
                 'on'   => $known ? $on : null,
                 'dim'  => $dim,
-                'can'  => $this->ctrl($l, 'Switch') > 0 || $this->ctrl($l, 'Dim') > 0
+                'can'  => $this->ctrl($l, 'Switch') > 0 || $this->ctrl($l, 'Dim') > 0,
+                'dimmable' => $this->ctrl($l, 'Dim') > 0
             ];
         }
         return json_encode($out);

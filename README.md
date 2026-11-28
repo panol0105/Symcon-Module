@@ -12,6 +12,7 @@ Module für IP-Symcon ab Version 7 (getestet für 9.x), Kachel-Visualisierung.
 - **KlimaGruppe**: mehrere KlimaKachel-Instanzen eines Raums als ein Gerät, parallel gesteuert, mit gemeinsamer Auswertung der Rückmeldungen
 - **Szenen**: Szenen der Symcon-Szenensteuerung als Kachel aufrufen, aktive Szene hervorgehoben, optional per langem Druck speichern
 - **StatusZentrale**: alle Lichter des Hauses auf einen Blick, nach Räumen, mit „Alle aus“, „Raum aus“ und „Status abfragen“
+- **Bewegungsmelder**: schaltet bei Bewegung je nach Uhrzeit eine Szene oder Lampen, mit Nachlaufzeit, Helligkeitsbedingung und Sperre; alles in der Kachel einstellbar
 
 ## Szenen
 
@@ -34,6 +35,33 @@ Die Status-Zentrale zeigt, welche Lichter im Haus eingeschaltet sind.
 - **Neue Lampen:** Neue Lampen in einer Lampen-Liste erscheinen nach spätestens einer Minute.
 
 Die Lampen-Liste hat dafür drei neue Funktionen: `LL_GetLights`, `LL_GetVariableIDs` und `LL_RequestStatus`. Für die Lampen-Liste selbst gibt es außerdem die Taste „Status vom Gateway abfragen“.
+
+## Bewegungsmelder
+
+**In der Instanz** (einmalig, technisch):
+- **Melder:** einer oder mehrere Melder eines Bereichs. Es genügt Bewegung an einem Melder. Je Melder gibst du an:
+  - die Gruppenadresse für Bewegung (DPT 1.001) oder eine vorhandene Variable,
+  - optional die Helligkeit (DPT 9.004 Lux),
+  - optional die Sperr-Adresse am Melder. Sie wird beim Sperren mitgeschaltet, mit „0 = gesperrt“ umkehrbar.
+- **Dunkelheit:** die Schwelle für „Nur wenn es dunkel ist“ in Lux.
+- **Nur 1-Telegramme:** Sendet der Melder nur „1“ und kein „0“, das Häkchen setzen. Die Nachlaufzeit zählt dann ab der letzten Meldung.
+
+**In der Kachel** (jederzeit, auch vom Handy):
+- **Zeitfenster:** z. B. Tag 6–22 und Nacht 22–6, frei wählbar und auch über Mitternacht. Die farbige Tagesleiste zeigt, welches Zeitfenster wann gilt. Überschneiden sich Zeitfenster, gilt das obere; mit dem Pfeil änderst du den Vorrang. Außerhalb aller Zeitfenster schaltet Bewegung nichts.
+- **Bei Bewegung:**
+  - eine **Szene** aus der Symcon-Szenensteuerung,
+  - **Lampen** aus deinen Lampen-Listen, dimmbare Lampen mit wählbarer Helligkeit,
+  - oder **nichts**.
+  
+  Optional gilt das „nur wenn es dunkel ist“.
+- **Wenn keine Bewegung mehr:** Nach der Nachlaufzeit von 1 bis 120 Minuten wird ausgeschaltet, eine Szene aufgerufen (z. B. „Alles aus“) oder nichts getan.
+- **Sperren:** 30 Minuten, 1 Stunde, 3 Stunden, bis morgen 6 Uhr oder dauerhaft. Gesperrt schaltet Bewegung nichts, eingeschaltetes Licht bleibt an. Nach der Freigabe läuft die Nachlaufzeit.
+
+**Grundsatz „Hand geht vor“:** Ist das Licht bei Bewegung schon an, oder läuft die gewählte Szene schon, ändert der Melder nichts und schaltet später auch nicht aus. Ausgeschaltet wird nur, was der Melder selbst eingeschaltet hat.
+
+**Statusvariablen:** „Bewegung“ und „Sperre“. „Sperre“ ist schaltbar, z. B. für andere Automationen. Per Skript gibt es `BWM_Lock($id, Minuten)` (0 = frei, -1 = dauerhaft) und `BWM_SetRules($id, JSON)`.
+
+**Uhrzeit:** Die Zeitfenster richten sich nach der Uhrzeit des Symcon-Servers. Läuft Symcon in Docker, muss die Zeitzone des Containers stimmen, z. B. `TZ=Europe/Berlin`. Die Tagesleiste zeigt mit dem Strich, welche Uhrzeit Symcon gerade hat.
 
 ## Fußbodenheizung (Fussbodenheizung, KlimaFBH)
 
