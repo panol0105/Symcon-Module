@@ -1,18 +1,19 @@
 <style>
-  :root { --mc:#2563eb; --txt:#2f3437; --sub:#6b7280; --cell:#eef2f8; --line:#e3e8ef;
+  :root { --mc:#2563eb; --txt:#575757; --sub:#808080; --cell:#eef2f8; --line:#e3e8ef;
           --ok:#1a9a46; --okbg:#e5f5ea; --warn:#d97706; --warnbg:#fff1dc; --err:#d6204e; --errbg:#fdeaf0;
           --head:max(48px, var(--margin-top, 0px)); /* Platz für die Kopfzeile, die Symcon über jede Kachel legt */ }
   html, body { height:100%; }
-  body { margin:0; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; color:var(--txt); }
-  button, input, select { font-family:inherit; }
+  body { margin:0; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; font-weight:400; color:var(--txt); font-synthesis:none; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
+  b, strong, h1, h2, h3, h4, th { font-weight:500; }   /* kein Fett: Poppins ist nur in Light, Regular und Medium eingebettet */
+  button, input, select, textarea { font-family:inherit; }
   .list { display:flex; flex-direction:column; gap:8px; padding:var(--head) 14px 12px; overflow-y:auto; height:100%; box-sizing:border-box; }
   .row { background:var(--cell); border-radius:12px; padding:11px 14px; }
   .head { display:flex; align-items:center; gap:12px; cursor:pointer; }
   .dot { width:12px; height:12px; border-radius:50%; background:#cdd5e0; flex:none; }
   .on .dot { background:var(--lc, #f5b301); box-shadow:0 0 0 4px rgba(245,179,1,.18); }
-  .name { flex:1; font-size:15px; font-weight:500; }
+  .name { flex:1; font-size:15px; font-weight:400; }
   .val { color:var(--sub); font-size:13px; min-width:42px; text-align:right; }
-  .on .val { color:var(--txt); font-weight:600; }
+  .on .val { color:var(--txt); font-weight:500; }
   .tgl { width:44px; height:24px; border-radius:12px; background:#cdd5e0; position:relative; flex:none; transition:.2s; }
   .tgl::after { content:''; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#fff; transition:.2s; box-shadow:0 1px 2px rgba(0,0,0,.2); }
   .on .tgl { background:var(--ok); }
@@ -252,7 +253,7 @@
         b = document.createElement('div');
         b.id = 'tileErr';
         b.style.cssText = 'position:fixed;right:6px;bottom:6px;width:18px;height:18px;border-radius:50%;background:#e5534b;color:#fff;'
-          + 'font:600 12px/18px sans-serif;text-align:center;z-index:99;cursor:help';
+          + 'font:500 12px/18px Poppins, sans-serif;text-align:center;z-index:99;cursor:help';
         b.textContent = '!';
         document.body.appendChild(b);
       }

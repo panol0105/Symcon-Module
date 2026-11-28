@@ -1,17 +1,18 @@
 <style>
-  :root { --mc:#2563eb; --txt:#2f3437; --sub:#6b7280; --cell:#eef2f8; --line:#e3e8ef;
+  :root { --mc:#2563eb; --txt:#575757; --sub:#808080; --cell:#eef2f8; --line:#e3e8ef;
           --ok:#1a9a46; --okbg:#e5f5ea; --warn:#d97706; --warnbg:#fff1dc; --err:#d6204e; --errbg:#fdeaf0;
           --head:max(48px, var(--margin-top, 0px)); /* Platz für die Kopfzeile, die Symcon über jede Kachel legt */ }
   html, body { height:100%; }
-  body { margin:0; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; color:var(--txt); }
-  button, input, select { font-family:inherit; }
+  body { margin:0; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; font-weight:400; color:var(--txt); font-synthesis:none; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
+  b, strong, h1, h2, h3, h4, th { font-weight:500; }   /* kein Fett: Poppins ist nur in Light, Regular und Medium eingebettet */
+  button, input, select, textarea { font-family:inherit; }
   .wrap { display:flex; flex-direction:column; align-items:center; gap:10px; height:100%; box-sizing:border-box; padding:var(--head) 16px 14px; overflow-y:auto; }
   .top { width:100%; display:flex; align-items:center; justify-content:flex-end; gap:6px; }
   .btn { border:none; border-radius:50%; width:36px; height:36px; background:var(--cell); color:var(--txt); font-size:16px; cursor:pointer; flex:none; }
   .pw.on { background:var(--mc); color:#fff; }
   .lk.locked { background:var(--errbg); color:var(--err); }
   .chips { width:100%; display:flex; gap:6px; flex-wrap:wrap; }
-  .chip { border:none; border-radius:999px; padding:4px 12px; font-size:13px; font-weight:500; background:var(--cell); color:var(--sub); }
+  .chip { border:none; border-radius:999px; padding:4px 12px; font-size:13px; font-weight:400; background:var(--cell); color:var(--sub); }
   .chip.ok { background:var(--okbg); color:var(--ok); }
   .chip.ok::before { content:'\25CF\00a0'; font-size:9px; vertical-align:2px; }
   .chip.warn { background:var(--warnbg); color:var(--warn); cursor:pointer; }
@@ -20,27 +21,27 @@
   svg { width:100%; height:100%; }
   #bg { stroke:var(--line); }
   #fg { stroke:var(--mc); transition:stroke .3s; }
-  #knob { fill:#fff; stroke:var(--mc); stroke-width:3; }
+  #knob { fill:#fff; stroke:var(--mc); stroke-width:2; }
   .center { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; pointer-events:none; }
-  .soll { font-size:46px; font-weight:700; letter-spacing:-1px; line-height:1.1; }
-  .soll .u { font-size:18px; font-weight:500; margin-left:3px; letter-spacing:0; }
+  .soll { font-size:46px; font-weight:300; letter-spacing:-1px; line-height:1.1; }
+  .soll .u { font-size:18px; font-weight:300; margin-left:3px; letter-spacing:0; }
   .ist { font-size:14px; color:var(--sub); }
-  .mlabel { font-size:13px; color:var(--mc); margin-top:3px; font-weight:600; }
+  .mlabel { font-size:13px; color:var(--mc); margin-top:3px; font-weight:500; }
   .off .soll, .off #fg, .off #knob { opacity:.35; }
   .pm { display:flex; gap:60px; margin-top:-14px; }
   .seg-wrap { width:100%; }
   .seg-l { font-size:13px; color:var(--sub); margin:0 0 4px 2px; }
   .seg { display:flex; background:var(--cell); border-radius:12px; padding:4px; gap:4px; }
   .seg button { flex:1; border:none; border-radius:9px; padding:7px 2px; background:none; color:var(--txt); font-size:13px; cursor:pointer; }
-  .seg button.act { background:var(--mc); color:#fff; font-weight:500; }
+  .seg button.act { background:var(--mc); color:#fff; font-weight:400; }
   .ico { font-size:16px; display:block; }
   .pop { position:fixed; inset:0; background:rgba(30,40,55,.35); display:none; align-items:center; justify-content:center; z-index:10; }
   .pop.show { display:flex; }
   .box { background:#fff; color:var(--txt); border-radius:16px; padding:18px; width:92%; max-width:440px; max-height:85%; overflow-y:auto; box-sizing:border-box; box-shadow:0 10px 30px rgba(0,0,0,.15); }
-  .box h3 { margin:0 0 10px; font-size:18px; font-weight:500; }
+  .box h3 { margin:0 0 10px; font-size:18px; font-weight:400; }
   .ir { display:flex; justify-content:space-between; gap:12px; padding:8px 0; border-bottom:1px solid var(--line); font-size:14px; }
   .ir span:first-child { color:var(--sub); }
-  .ir span:last-child { font-weight:600; text-align:right; }
+  .ir span:last-child { font-weight:500; text-align:right; }
   .red { color:var(--err) !important; } .yel { color:var(--warn) !important; }
   .t { background:var(--cell); border-radius:12px; padding:10px; margin-bottom:8px; display:flex; flex-direction:column; gap:8px; }
   .rowx { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; }
@@ -50,14 +51,14 @@
   .day.sel { background:var(--mc); color:#fff; }
   input, select { background:#fff; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:5px; }
   .act-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; border:1px solid var(--line); border-radius:10px;
-             padding:9px 14px; cursor:pointer; background:#fff; color:var(--txt); font-weight:500; font-size:14px;
+             padding:9px 14px; cursor:pointer; background:#fff; color:var(--txt); font-weight:400; font-size:14px;
              transition:background .15s, color .15s, border-color .15s, transform .08s; }
   @media (hover:hover) { .act-btn:hover { background:var(--cell); } }
   .act-btn:active { transform:scale(.96); background:#dfe6f0; }
   .act-btn.primary { background:var(--mc); border-color:var(--mc); color:#fff; }
   .act-btn.busy { cursor:wait; color:var(--sub); background:var(--cell); }
   .act-btn.done { background:var(--okbg); border-color:var(--okbg); color:var(--ok); }
-  .act-btn svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .act-btn svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
   .spin { width:14px; height:14px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:spin .7s linear infinite; }
   @keyframes spin { to { transform:rotate(360deg); } }
   .acts { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
@@ -65,7 +66,7 @@
   .ghost { background:var(--cell); color:var(--txt); }
   .del { background:var(--errbg); color:var(--err); }
   .btn { display:inline-flex; align-items:center; justify-content:center; }
-  .btn svg, .ico svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .btn svg, .ico svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
   .ico { display:flex; justify-content:center; margin-bottom:2px; }
   .box.wide { max-width:560px; }
   .chead { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
@@ -83,14 +84,14 @@
   .fbh { width:100%; background:var(--cell); border-radius:14px; padding:12px; box-sizing:border-box; display:none; }
   .fbh.show { display:block; }
   .fh { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
-  .ft { font-weight:500; font-size:15px; display:flex; align-items:center; gap:6px; }
-  .ft svg { width:18px; height:18px; fill:none; stroke:#e5534b; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-  .fpill { border-radius:999px; padding:3px 10px; font-size:12px; font-weight:600; background:#fff; color:var(--sub); }
+  .ft { font-weight:400; font-size:15px; display:flex; align-items:center; gap:6px; }
+  .ft svg { width:18px; height:18px; fill:none; stroke:#e5534b; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
+  .fpill { border-radius:999px; padding:3px 10px; font-size:12px; font-weight:500; background:#fff; color:var(--sub); }
   .fpill.hot { background:#fdecec; color:#e5534b; }
   .frow { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; }
   .fv { text-align:center; }
-  .fv b { font-size:30px; font-weight:700; letter-spacing:-.5px; }
-  .fv .u { font-size:14px; font-weight:500; margin-left:2px; }
+  .fv b { font-size:30px; font-weight:300; letter-spacing:-.5px; }
+  .fv .u { font-size:14px; font-weight:400; margin-left:2px; }
   .fv .fi { display:block; font-size:12px; color:var(--sub); }
   .fbh .btn, .fbh .seg { background:#fff; }
   .fbh .seg button.act { background:#e5534b; color:#fff; }
@@ -107,10 +108,10 @@
   .mini { display:none; position:relative; width:100%; align-items:center; justify-content:space-between; gap:10px; background:var(--cell);
           border-radius:14px; padding:12px; box-sizing:border-box; }
   .mini .mv { text-align:center; min-width:0; flex:1; }
-  .mini b { font-size:34px; font-weight:700; letter-spacing:-.5px; white-space:nowrap; }
-  .mini .u { font-size:15px; font-weight:500; margin-left:2px; }
+  .mini b { font-size:34px; font-weight:300; letter-spacing:-.5px; white-space:nowrap; }
+  .mini .u { font-size:15px; font-weight:400; margin-left:2px; }
   .mini .ms { display:block; font-size:12px; color:var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .mini .ms .mm { font-weight:600; color:var(--mc); }
+  .mini .ms .mm { font-weight:500; color:var(--mc); }
   .mini .ms .mm:not(:empty)::before { content:' · '; color:var(--sub); font-weight:400; }
   .mini .btn { background:#fff; }
   .mini .mpw, .mini .malert { display:none; }
@@ -197,9 +198,9 @@
   <div class="mini" id="mini"><button class="btn" id="mminus" title="Kälter"></button><div class="mv"><b id="mset">--</b><span class="ms"><span id="mist"></span><span class="mm" id="mmode"></span></span></div><button class="btn" id="mplus" title="Wärmer"></button><button class="btn mpw" id="mpw" title="Ein/Aus"></button><button class="btn malert" id="malert" title="Status"></button></div>
   <div class="dial" id="dial">
     <svg viewBox="0 0 200 200">
-      <path id="bg" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="14" stroke-linecap="round"/>
-      <path id="fg" fill="none" stroke-width="14" stroke-linecap="round"/>
-      <circle id="knob" r="11" fill="#fff"/>
+      <path id="bg" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="10" stroke-linecap="round"/>
+      <path id="fg" fill="none" stroke-width="10" stroke-linecap="round"/>
+      <circle id="knob" r="10" fill="#fff"/>
     </svg>
     <div class="center">
       <div class="soll" id="soll">--</div>
@@ -594,7 +595,7 @@
         const X = x(Math.max(c.from, p[0])).toFixed(1), Y = y(p[1]).toFixed(1);
         d += i === 0 ? `M${X} ${Y}` : (sr.step ? `H${X}V${Y}` : `L${X} ${Y}`);
       });
-      g += `<path d="${d}" fill="none" stroke="${sr.color}" stroke-width="2" stroke-linejoin="round" ${sr.dash ? 'stroke-dasharray="5 4"' : (sr.dot ? 'stroke-dasharray="1.5 4" stroke-linecap="round"' : '')}/>`;
+      g += `<path d="${d}" fill="none" stroke="${sr.color}" stroke-width="1.5" stroke-linejoin="round" ${sr.dash ? 'stroke-dasharray="5 4"' : (sr.dot ? 'stroke-dasharray="1.5 4" stroke-linecap="round"' : '')}/>`;
     });
     body.innerHTML = `<svg viewBox="0 0 ${W} ${H}">${g}</svg>`;
     leg.innerHTML = all.map((sr, i) => `<span class="li ${hidden.has(sr.name) ? 'off' : ''}" data-i="${i}">`
@@ -793,7 +794,7 @@
         b = document.createElement('div');
         b.id = 'tileErr';
         b.style.cssText = 'position:fixed;right:6px;bottom:6px;width:18px;height:18px;border-radius:50%;background:#e5534b;color:#fff;'
-          + 'font:600 12px/18px sans-serif;text-align:center;z-index:99;cursor:help';
+          + 'font:500 12px/18px Poppins, sans-serif;text-align:center;z-index:99;cursor:help';
         b.textContent = '!';
         document.body.appendChild(b);
       }

@@ -1,36 +1,37 @@
 <style>
-  :root { --mc:#1a9a46; --txt:#2f3437; --sub:#6b7280; --cell:#eef2f8; --line:#e3e8ef;
+  :root { --mc:#1a9a46; --txt:#575757; --sub:#808080; --cell:#eef2f8; --line:#e3e8ef;
           --ok:#1a9a46; --okbg:#e5f5ea; --warn:#d97706; --warnbg:#fff1dc; --err:#e5534b; --errbg:#fdecec;
           --head:max(48px, var(--margin-top, 0px)); /* Platz für die Kopfzeile, die Symcon über jede Kachel legt */ }
   html, body { height:100%; }
-  body { margin:0; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; color:var(--txt); }
-  button { font-family:inherit; }
+  body { margin:0; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; font-weight:400; color:var(--txt); font-synthesis:none; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
+  b, strong, h1, h2, h3, h4, th { font-weight:500; }   /* kein Fett: Poppins ist nur in Light, Regular und Medium eingebettet */
+  button, input, select, textarea { font-family:inherit; }
   .wrap { display:flex; flex-direction:column; gap:10px; height:100%; box-sizing:border-box; padding:var(--head) 14px 12px; overflow-y:auto; }
   .bar { display:flex; align-items:center; gap:8px; }
   .chips { flex:1; display:flex; gap:6px; flex-wrap:wrap; }
-  .chip { border:none; border-radius:999px; padding:4px 12px; font-size:13px; font-weight:500; background:var(--cell); color:var(--sub); }
+  .chip { border:none; border-radius:999px; padding:4px 12px; font-size:13px; font-weight:400; background:var(--cell); color:var(--sub); }
   .chip.ok { background:var(--okbg); color:var(--ok); }
   .chip.ok::before { content:'\25CF\00a0'; font-size:9px; vertical-align:2px; }
   .chip.warn { background:var(--warnbg); color:var(--warn); }
   .act-btn { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); border-radius:10px; padding:7px 12px; cursor:pointer;
-             background:#fff; color:var(--txt); font-weight:500; font-size:13px; transition:background .15s, transform .08s; flex:none; }
+             background:#fff; color:var(--txt); font-weight:400; font-size:13px; transition:background .15s, transform .08s; flex:none; }
   .act-btn:active { transform:scale(.96); background:#dfe6f0; }
   .act-btn.busy { color:var(--sub); background:var(--cell); cursor:wait; }
   .act-btn.done { background:var(--okbg); border-color:var(--okbg); color:var(--ok); }
-  .act-btn svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .act-btn svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
   .spin { width:13px; height:13px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:spin .7s linear infinite; }
   @keyframes spin { to { transform:rotate(360deg); } }
   .list { display:flex; flex-direction:column; gap:8px; }
   .row { background:var(--cell); border-radius:12px; padding:11px 14px; display:flex; align-items:center; gap:12px; }
   .ic { width:38px; height:38px; border-radius:50%; background:#fff; color:var(--sub); display:flex; align-items:center; justify-content:center; flex:none; }
   .row.on .ic { color:var(--ok); }
-  .ic svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .ic svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
   .mid { flex:1; min-width:0; }
-  .name { font-size:15px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .name { font-size:15px; font-weight:400; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .sub { font-size:12px; color:var(--sub); }
   .row.on .sub b { color:var(--txt); }
-  .sub.ask { color:var(--err); font-weight:600; }
-  .sub.warn { color:var(--warn); font-weight:500; }
+  .sub.ask { color:var(--err); font-weight:500; }
+  .sub.warn { color:var(--warn); font-weight:400; }
   .tgl { width:46px; height:26px; border-radius:13px; background:#cdd5e0; position:relative; flex:none; cursor:pointer; border:none; transition:background .2s; }
   .tgl::after { content:''; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%; background:#fff; transition:left .2s; box-shadow:0 1px 2px rgba(0,0,0,.2); }
   .tgl.on { background:var(--ok); }
@@ -285,7 +286,7 @@
         b = document.createElement('div');
         b.id = 'tileErr';
         b.style.cssText = 'position:fixed;right:6px;bottom:6px;width:18px;height:18px;border-radius:50%;background:#e5534b;color:#fff;'
-          + 'font:600 12px/18px sans-serif;text-align:center;z-index:99;cursor:help';
+          + 'font:500 12px/18px Poppins, sans-serif;text-align:center;z-index:99;cursor:help';
         b.textContent = '!';
         document.body.appendChild(b);
       }

@@ -1,14 +1,15 @@
 <style>
-  :root { --mc:#2563eb; --txt:#2f3437; --sub:#6b7280; --cell:#eef2f8; --line:#e3e8ef;
+  :root { --mc:#2563eb; --txt:#575757; --sub:#808080; --cell:#eef2f8; --line:#e3e8ef;
           --ok:#1a9a46; --okbg:#e5f5ea; --warn:#d97706; --warnbg:#fff1dc; --err:#d6204e; --errbg:#fdeaf0;
           --open:#e5534b; --openbg:#fdecec;
           --head:max(48px, var(--margin-top, 0px)); /* Platz für die Kopfzeile, die Symcon über jede Kachel legt */ }
   html, body { height:100%; }
-  body { margin:0; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; color:var(--txt); }
-  button { font-family:inherit; }
+  body { margin:0; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; font-weight:400; color:var(--txt); font-synthesis:none; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
+  b, strong, h1, h2, h3, h4, th { font-weight:500; }   /* kein Fett: Poppins ist nur in Light, Regular und Medium eingebettet */
+  button, input, select, textarea { font-family:inherit; }
   .wrap { display:flex; flex-direction:column; gap:10px; height:100%; box-sizing:border-box; padding:var(--head) 14px 12px; overflow-y:auto; }
   .chips { display:flex; gap:6px; flex-wrap:wrap; }
-  .chip { border:none; border-radius:999px; padding:4px 12px; font-size:13px; font-weight:500; background:var(--cell); color:var(--sub); }
+  .chip { border:none; border-radius:999px; padding:4px 12px; font-size:13px; font-weight:400; background:var(--cell); color:var(--sub); }
   .chip.ok { background:var(--okbg); color:var(--ok); }
   .chip.ok::before { content:'\25CF\00a0'; font-size:9px; vertical-align:2px; }
   .chip.open { background:var(--openbg); color:var(--open); }
@@ -20,12 +21,12 @@
   .row.open .ic { color:var(--open); }
   .row.closed .ic { color:var(--ok); }
   .row.moving .ic { color:var(--mc); }
-  .ic svg, .cb svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .ic svg, .cb svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
   .mid { flex:1; min-width:0; }
-  .name { font-size:15px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .name { font-size:15px; font-weight:400; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .sub { font-size:12px; color:var(--sub); }
-  .sub.warn { color:var(--warn); font-weight:500; }
-  .pill { border-radius:999px; padding:3px 10px; font-size:12px; font-weight:600; white-space:nowrap; background:#fff; color:var(--sub); }
+  .sub.warn { color:var(--warn); font-weight:400; }
+  .pill { border-radius:999px; padding:3px 10px; font-size:12px; font-weight:500; white-space:nowrap; background:#fff; color:var(--sub); }
   .pill.open { background:var(--openbg); color:var(--open); }
   .pill.closed { background:var(--okbg); color:var(--ok); }
   .pill.between { background:var(--warnbg); color:var(--warn); }
@@ -33,7 +34,7 @@
   .pill.error { background:var(--errbg); color:var(--err); }
   .ctl { display:flex; gap:8px; margin-top:10px; }
   .cb { flex:1; display:inline-flex; align-items:center; justify-content:center; gap:8px; border:1px solid var(--line); border-radius:10px;
-        padding:9px 10px; cursor:pointer; background:#fff; color:var(--txt); font-weight:500; font-size:14px;
+        padding:9px 10px; cursor:pointer; background:#fff; color:var(--txt); font-weight:400; font-size:14px;
         transition:background .15s, color .15s, border-color .15s, transform .08s; }
   .cb svg { width:16px; height:16px; }
   @media (hover:hover) { .cb:hover { background:#f6f8fb; } }
@@ -332,7 +333,7 @@
         b = document.createElement('div');
         b.id = 'tileErr';
         b.style.cssText = 'position:fixed;right:6px;bottom:6px;width:18px;height:18px;border-radius:50%;background:#e5534b;color:#fff;'
-          + 'font:600 12px/18px sans-serif;text-align:center;z-index:99;cursor:help';
+          + 'font:500 12px/18px Poppins, sans-serif;text-align:center;z-index:99;cursor:help';
         b.textContent = '!';
         document.body.appendChild(b);
       }

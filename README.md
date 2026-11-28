@@ -185,6 +185,12 @@ Zustände: Geöffnet, Geschlossen, Zwischenstellung (keine Endlage gemeldet), En
 
 Die Kacheln nutzen die Schrift Poppins aus dem lokalen Ordner `libs/fonts` (eingebettet, keine Internetverbindung nötig). Poppins steht unter der SIL Open Font License, siehe `libs/fonts/OFL-Poppins.txt`.
 
+**Gestaltung (ab Version 4.2, filigran):**
+- **Schriftschnitte:** Poppins Light für große Zahlen (z. B. Temperatur), Regular für Text, Medium für Namen und Werte. Fett wird nicht mehr verwendet. Alle Texte stehen in Poppins, auch Eingabefelder und Tasten.
+- **Schriftfarbe:** RGB 87, 87, 87 (#575757); Nebentexte etwas heller (#808080).
+- **Linien:** Symbole, Drehregler, Diagramme und Energiefluss haben dünnere Linien.
+- **Schriftdateien:** Eingebettet werden nur die drei verwendeten Schnitte, jeweils auf die benötigten Zeichen reduziert (je etwa 10 KB).
+
 ## Update von Version 2.2 oder älter
 
 Das Gruppen-Modul hieß früher „KlimaRaum“ und hat ab Version 2.3 eine eigene Kennung.

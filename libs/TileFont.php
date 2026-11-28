@@ -15,7 +15,8 @@ trait TileFont
             return $css;
         }
         $css = '';
-        foreach (['Regular' => 400, 'Medium' => 500, 'Bold' => 700] as $file => $weight) {
+        // filigran: Light für große Zahlen, Regular für Text, Medium für Werte und Namen (ab 4.2 kein Fett mehr)
+        foreach (['Light' => 300, 'Regular' => 400, 'Medium' => 500] as $file => $weight) {
             $path = __DIR__ . '/fonts/Poppins-' . $file . '.woff';
             if (is_file($path)) {
                 $css .= "@font-face{font-family:'Poppins';font-style:normal;font-weight:" . $weight
