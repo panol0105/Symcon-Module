@@ -114,14 +114,44 @@ Weichen die Geräte voneinander ab, zeigt die Kachel „≠ … · angleichen“
 Mit „Abweichungen automatisch angleichen“ übernimmt das Modul eine Bedienung an einem einzelnen Gerät (z. B. Fernbedienung) nach 15 Sekunden für alle Geräte des Raums.
 Im Status-Fenster lässt sich jedes Gerät auch einzeln ein- und ausschalten.
 
-## Anpassungsfähige Ansichten (ab Version 3.2)
+## Anpassungsfähige Ansichten für iPhone, iPad und Browser (ab Version 3.3)
 
-Die Größe einer Kachel legst du weiterhin im Bearbeitungsmodus der Visualisierung fest – ein Modul kann sie nicht vorgeben. Alle Kacheln passen ihren Inhalt aber automatisch an die eingestellte Größe an:
+Die Größe einer Kachel legst du in der Visualisierung fest. Symcon speichert sie je Anzeigeprofil (Computer, Tablet, Mobil) und je Ausrichtung (hoch/quer). Ein Modul kann sie nicht vorgeben. Die Kacheln messen den verfügbaren Platz und zeigen die umfangreichste Ansicht, die vollständig hineinpasst.
 
-| Kachel | Groß | Mittel | Kompakt |
-|---|---|---|---|
-| Klima Kachel / Klima Gruppe | ab 640 px Höhe: alles inkl. Lüfter und Lamellen | ab 440 px: Drehregler, Betriebsart, ohne Lüfter/Lamellen | darunter: Zeile mit −, Soll, Ist, Betriebsart, + |
-| Klima + FBH | ab 910 px | ab 590 px: FBH-Karte ohne Betriebsarten und Ventilbalken | darunter: kompakte Zeilen für Klima und FBH |
-| Fußbodenheizung | ab 560 px | ab 460 px | darunter: kompakte Zeile |
+**Klima, Klima Gruppe, Klima + FBH, Fußbodenheizung**
 
-Listen (Lampen, Steckdosen, Beschattung, Fenster/Türen/Tore) wählen die Dichte nach dem Platz pro Eintrag (voll → mittel → kompakt). Ab 640 px Breite werden die Einträge zweispaltig angezeigt. Bei der Beschattung zeigt die kompakte Ansicht statt der Schieberegler nur die Tasten Auf/Stopp/Ab. Reicht der Platz auch kompakt nicht, kann die Kachel gescrollt werden.
+| Ansicht | Inhalt |
+|---|---|
+| l | alles: Drehregler, Betriebsart, Lüfter, Lamellen bzw. Ventil, FBH-Karte |
+| m | Drehregler und Betriebsart, FBH-Karte kompakt |
+| s2 | kompakte Zeile (−, Soll, Ist, +) mit Betriebsart |
+| s | kompakte Zeile, Status-Chips, Tasten oben |
+| xs | nur Sollwert mit −/+, Ein/Aus und Warnsymbol, bei Klima + FBH zusätzlich die FBH-Zeile |
+| xs0 | nur Sollwert mit −/+ und Ein/Aus (z. B. halbe Breite auf dem iPhone) |
+
+- Der Drehregler wird kleiner, solange er mindestens 150 px groß bleibt.
+- Breite, flache Kacheln (Querformat, iPad) zeigen den Regler links und die Bedienung rechts.
+- Auf sehr schmalen Kacheln steht der Sollwert oben und die Tasten darunter.
+
+**Listen (Lampen, Steckdosen, Beschattung, Fenster/Türen/Tore)**
+
+- Dichte: voll → ohne Schieberegler → einzeilig. Es gilt die erste Dichte, die vollständig passt.
+- Hohe Kacheln ab 640 px (z. B. die vergrößerte Ansicht auf dem iPhone) zeigen die volle Ansicht mit Schiebereglern auch dann, wenn gescrollt werden muss.
+- Schmale Kacheln: Der Name steht oben, Status und Tasten darunter.
+- Sehr kleine Kacheln mit weniger als 1,5 sichtbaren Einträgen zeigen nur die Übersicht, z. B. „1 offen“ mit „Alle auf/ab“ oder „Alle aus“. Die Einzelbedienung erreichst du über das Vergrößern-Symbol von Symcon.
+- Ab 600 px Breite werden die Einträge zweispaltig angezeigt, ab 960 px dreispaltig.
+
+**Touch-Bedienung**
+
+- Keine Tipp-Verzögerung und kein Doppeltipp-Zoom.
+- Hover-Effekte nur mit Maus, sichtbare Rückmeldung beim Antippen.
+- Auf Touch-Geräten größere Tasten (40 px) und Schalter.
+- Schieberegler: Tippen oder waagerechtes Ziehen auf der ganzen Leiste setzt den Wert. Senkrechtes Wischen scrollt und verändert nichts.
+- Popups liegen unterhalb der Symcon-Kopfzeile. Auf kleinen Kacheln nutzen sie die volle Breite, die Schaltflächen bleiben sichtbar, und Tippen daneben schließt das Popup.
+
+**Empfohlene Größen**
+
+| Gerät | Kachel |
+|---|---|
+| iPhone | halbe Breite für die Grundbedienung, volle Breite und etwa quadratisch für Klima + FBH oder Listen |
+| iPad | etwa 380 × 380 px für die kompakte Ansicht, ab etwa 380 × 600 px oder breit (z. B. 580 × 380 px) für die volle Bedienung |

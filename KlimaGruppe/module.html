@@ -51,7 +51,7 @@
   .act-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; border:1px solid var(--line); border-radius:10px;
              padding:9px 14px; cursor:pointer; background:#fff; color:var(--txt); font-weight:500; font-size:14px;
              transition:background .15s, color .15s, border-color .15s, transform .08s; }
-  .act-btn:hover { background:var(--cell); }
+  @media (hover:hover) { .act-btn:hover { background:var(--cell); } }
   .act-btn:active { transform:scale(.96); background:#dfe6f0; }
   .act-btn.primary { background:var(--mc); border-color:var(--mc); color:#fff; }
   .act-btn.busy { cursor:wait; color:var(--sub); background:var(--cell); }
@@ -88,30 +88,92 @@
   .clegend .li { cursor:pointer; user-select:none; }
   .clegend .li.off { opacity:.35; text-decoration:line-through; }
   .clegend i { display:inline-block; width:16px; height:3px; border-radius:2px; margin-right:6px; vertical-align:middle; }
-  /* ---- anpassungsfähige Ansicht: klein / mittel / groß (data-size am html-Element) ---- */
-  .mini { display:none; width:100%; align-items:center; justify-content:space-between; gap:10px; background:var(--cell);
+  /* ---- anpassungsfähige Ansicht (iPhone / iPad / Browser) ----
+     data-size: l = alles, m = ohne Lüfter/Lamellen, s2 = kompakt + Betriebsart, s = kompakt,
+                xs = nur Sollwert (+ FBH kompakt), xs0 = nur Sollwert
+     data-wide: Querformat, Regler links und Bedienung rechts */
+  #mainC, #sideC { display:contents; }
+  .dial { width:var(--dial, 240px); max-width:none; flex:none; }
+  .soll { font-size:calc(var(--dial, 240px) * .19); }
+  .soll .u { font-size:max(12px, calc(var(--dial, 240px) * .075)); }
+  .mini { display:none; position:relative; width:100%; align-items:center; justify-content:space-between; gap:10px; background:var(--cell);
           border-radius:14px; padding:12px; box-sizing:border-box; }
-  .mini .mv { text-align:center; min-width:0; }
-  .mini b { font-size:34px; font-weight:700; letter-spacing:-.5px; }
+  .mini .mv { text-align:center; min-width:0; flex:1; }
+  .mini b { font-size:34px; font-weight:700; letter-spacing:-.5px; white-space:nowrap; }
   .mini .u { font-size:15px; font-weight:500; margin-left:2px; }
-  .mini .ms { display:block; font-size:12px; color:var(--sub); }
-  .mini .mm { display:block; font-size:12px; font-weight:600; color:var(--mc); }
+  .mini .ms { display:block; font-size:12px; color:var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mini .ms .mm { font-weight:600; color:var(--mc); }
+  .mini .ms .mm:not(:empty)::before { content:' · '; color:var(--sub); font-weight:400; }
   .mini .btn { background:#fff; }
-  html[data-size=s] .mini { display:flex; }
-  html[data-size=s] .dial, html[data-size=s] .pm,
-  html[data-size=s] #modesW, html[data-size=s] #fansW, html[data-size=s] #vanesW, html[data-size=s] #valveW,
-  html[data-size=s] #tbtn, html[data-size=s] #cbtn { display:none !important; }
-  html[data-size=s] .chips .chip:nth-child(n+3) { display:none; }
-  html[data-size=s] .wrap { gap:8px; }
+  .mini .mpw, .mini .malert { display:none; }
+  .mini .mpw.on { background:var(--mc); color:#fff; }
+  .mini .malert { position:absolute; top:4px; right:4px; width:24px; height:24px; color:var(--err); background:var(--errbg); }
+  .mini .malert svg { width:14px; height:14px; }
+  html[data-size^=s] .mini, html[data-size^=xs] .mini { display:flex; }
+  html[data-size^=s] .dial, html[data-size^=s] .pm, html[data-size^=xs] .dial, html[data-size^=xs] .pm,
+  html[data-size=s] #modesW, html[data-size^=s] #fansW, html[data-size^=s] #vanesW, html[data-size^=s] #valveW,
+  html[data-size^=s] #tbtn, html[data-size^=s] #cbtn { display:none !important; }
+  html[data-size^=s] .chips .chip:nth-child(n+3) { display:none; }
+  html[data-size^=s] .wrap { gap:8px; }
   html[data-size=m] #fansW, html[data-size=m] #vanesW, html[data-size=m] #valveW { display:none !important; }
-  html[data-size=m] .dial { max-width:210px; }
-  html[data-size=s] #fmodes, html[data-size=s] .vbar { display:none !important; }
-  html[data-size=s] .fbh { padding:10px 12px; }
-  html[data-size=s] .frow { margin-bottom:0; }
-  html[data-size=s] .fv b { font-size:24px; }
-  html[data-size=s] .fh { margin-bottom:4px; }
-  html[data-size=s] .ft svg { display:none; }
-  html[data-size=s] .fbh .chip, html[data-size=s][data-fbh='1'] .chips .chip:nth-child(n+2) { display:none; }
+  html[data-narrow='1'] .mini { flex-wrap:wrap; justify-content:space-around; row-gap:6px; }
+  html[data-narrow='1'] .mini .mv { order:-1; flex-basis:100%; }
+  /* FBH-Karte (Klima + FBH) */
+  html[data-size=m][data-fbh='1'] #fmodes, html[data-size=m][data-fbh='1'] .vbar,
+  html[data-size^=s] #fmodes, html[data-size^=s] .vbar, html[data-size^=xs] #fmodes, html[data-size^=xs] .vbar { display:none !important; }
+  html[data-size=m][data-fbh='1'] .frow, html[data-size^=s] .frow, html[data-size^=xs] .frow { margin-bottom:0; }
+  html[data-size^=s] .fbh, html[data-size^=xs] .fbh { padding:10px 12px; }
+  html[data-size^=s] .fv b, html[data-size^=xs] .fv b { font-size:24px; }
+  html[data-size^=s] .fh, html[data-size^=xs] .fh { margin-bottom:4px; }
+  html[data-size^=s] .ft svg, html[data-size^=xs] .ft svg { display:none; }
+  html[data-size^=s] .fbh .chip, html[data-size^=s][data-fbh='1'] .chips .chip:nth-child(n+2) { display:none; }
+  html[data-size^=xs] .fbh { padding:8px 10px; }
+  html[data-size^=xs] .ft { font-size:13px; }
+  html[data-size^=xs] .fbh .btn { width:36px; height:36px; }
+  html[data-narrow='1'] .fh { flex-wrap:wrap; gap:4px; }
+  html[data-narrow='1'][data-size^=xs] .fpill { display:none; }
+  html[data-narrow='1'] .frow { gap:4px; flex-wrap:wrap; justify-content:space-around; }
+  html[data-narrow='1'] .frow .fv { order:-1; flex-basis:100%; }
+  /* xs: Sollwert, −/+, Ein/Aus, Warnhinweis */
+  html[data-size^=xs] .top, html[data-size^=xs] .chips, html[data-size^=xs] #sideC > :not(.fbh), html[data-size=xs0] .fbh { display:none !important; }
+  html[data-size^=xs] .wrap { padding-bottom:8px; justify-content:center; gap:8px; }
+  html[data-size^=xs] .mini { padding:8px 10px; gap:6px; }
+  html[data-size^=xs] .mini .btn:not(.malert) { width:36px; height:36px; }
+  html[data-size^=xs] .mini b { font-size:28px; }
+  html[data-size^=xs] .mini .mpw { display:inline-flex; }
+  html[data-alert='1'][data-size^=xs] .mini .malert { display:inline-flex; }
+  html[data-size^=xs][data-narrow='1'] .mini .mm { display:none; }
+  html[data-size^=xs][data-narrow='1'] .mini b { color:var(--mc); }
+  html[data-size^=xs][data-wide='1'] .wrap { grid-template-areas:"main side side"; align-content:center; }
+  /* Querformat */
+  html[data-wide='1'] .wrap { display:grid; grid-template-columns:auto minmax(0, 1fr) auto; grid-template-areas:"chips chips top" "main side side";
+                               column-gap:20px; row-gap:10px; align-content:start; align-items:center; }
+  html[data-wide='1'] .top { grid-area:top; width:auto; }
+  html[data-wide='1'] .chips { grid-area:chips; }
+  html[data-wide='1'] #mainC { display:flex; grid-area:main; flex-direction:column; align-items:center; gap:10px; }
+  html[data-wide='1'] #sideC { display:flex; grid-area:side; flex-direction:column; gap:10px; min-width:0; }
+  html[data-wide='1'][data-size^=s] #mainC { width:clamp(190px, 36vw, 280px); }
+  /* Popups: unterhalb der Symcon-Kopfzeile, auf kleinen Kacheln über die ganze Fläche */
+  .pop { padding:var(--head) 8px 8px; box-sizing:border-box; }
+  .box { max-height:100%; }
+  .box > .rowx:last-child { position:sticky; bottom:-18px; background:#fff; margin-bottom:-18px; padding:10px 0 18px; }
+  @media (max-height:460px), (max-width:340px) { .pop { align-items:stretch; } .box, .box.wide { width:100%; max-width:none; } }
+  /* ---- Touch (iPhone / iPad) ---- */
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; -webkit-tap-highlight-color:transparent; }
+  body { overscroll-behavior:none; }
+  .wrap, .list, .box { -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+  button, .tgl, .head, .chip, .seg button { touch-action:manipulation; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  input[type=range] { touch-action:pan-y; }
+  @media (pointer:coarse) {
+    .btn { width:40px; height:40px; }
+    .seg button { min-height:40px; }
+    .day { width:36px; height:36px; }
+    input, select, textarea { font-size:16px; }  /* verhindert das automatische Hineinzoomen von iOS */
+    input[type=range] { height:32px; }
+    .tgl { width:52px; height:30px; border-radius:15px; }
+    .tgl::after { width:24px; height:24px; }
+    .tgl.on::after, .on .tgl::after { left:25px; }
+  }
 </style>
 
 <div class="wrap" id="wrap">
@@ -123,7 +185,8 @@
     <button class="btn pw" id="pw" title="Ein/Aus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M7 6.3a7 7 0 1 0 10 0"/></svg></button>
   </div>
   <div class="chips" id="chips"></div>
-  <div class="mini" id="mini"><button class="btn" id="mminus" title="Kälter"></button><div class="mv"><b id="mset">--</b><span class="ms" id="mist"></span><span class="mm" id="mmode"></span></div><button class="btn" id="mplus" title="Wärmer"></button></div>
+  <div id="mainC">
+  <div class="mini" id="mini"><button class="btn" id="mminus" title="Kälter"></button><div class="mv"><b id="mset">--</b><span class="ms"><span id="mist"></span><span class="mm" id="mmode"></span></span></div><button class="btn" id="mplus" title="Wärmer"></button><button class="btn mpw" id="mpw" title="Ein/Aus"></button><button class="btn malert" id="malert" title="Status"></button></div>
   <div class="dial" id="dial">
     <svg viewBox="0 0 200 200">
       <path id="bg" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="14" stroke-linecap="round"/>
@@ -137,9 +200,12 @@
     </div>
   </div>
   <div class="pm"><button class="btn" id="minus" title="Kälter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button><button class="btn" id="plus" title="Wärmer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button></div>
+  </div>
+  <div id="sideC">
   <div class="seg-wrap" id="modesW"><div class="seg-l">Betriebsart</div><div class="seg" id="modes"></div></div>
   <div class="seg-wrap" id="fansW"><div class="seg-l">Lüfter</div><div class="seg" id="fans"></div></div>
   <div class="seg-wrap" id="vanesW"><div class="seg-l">Lamellen</div><div class="seg" id="vanes"></div></div>
+  </div>
 </div>
 
 <div class="pop" id="info">
@@ -578,13 +644,65 @@
 
   // ---------- anpassungsfähige Ansicht ----------
   // Größe der Kachel bestimmt die Ansicht: groß = alles, mittel = ohne Lüfter/Lamellen bzw. Ventil, klein = kompakt
-  function layout() {
-    const h = window.innerHeight || document.documentElement.clientHeight;
-    const fbh = s.fhas && s.fhas.any ? 1 : 0;
-    const L = 640 + fbh * 270, M = 440 + fbh * 250;
-    const size = h >= L ? 'l' : h >= M ? 'm' : 's';
-    if (document.documentElement.dataset.size !== size) document.documentElement.dataset.size = size;
+  // ---------- anpassungsfähige Ansicht (iPhone / iPad / Browser) ----------
+  // Gewählt wird die reichhaltigste Ansicht, die tatsächlich in die Kachel passt – gemessen, nicht geschätzt.
+  // Reihenfolge: l (alles) → m (ohne Lüfter/Lamellen) → s2 (kompakt + Betriebsart) → s (kompakt)
+  //             → xs (nur Sollwert, bei Klima + FBH mit kompakter FBH) → xs0 (nur Sollwert).
+  // Breite, flache Kacheln (Querformat) zeigen den Regler links und die Bedienung rechts.
+  const SIZES = ['l', 'm', 's2', 's', 'xs', 'xs0'];
+  const ALERT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17h.01"/></svg>';
+  function syncMini() {
+    const pw = $('pw'), mp = $('mpw');
+    if (pw && mp) {
+      const c = pw.className + ' mpw';
+      if (mp.className !== c) mp.className = c;
+      if (mp.innerHTML !== pw.innerHTML) mp.innerHTML = pw.innerHTML;
+    }
   }
+  function layout() {
+    const de = document.documentElement, wrap = $('wrap');
+    const W = window.innerWidth || de.clientWidth, H = window.innerHeight || de.clientHeight;
+    if (!W || !H) return;
+    const fbh = $('fbh') && s.fhas && s.fhas.any ? 1 : 0;
+    de.dataset.fbh = String(fbh);
+    de.dataset.narrow = W < 300 ? '1' : '0';
+    de.dataset.alert = document.querySelector('#chips .warn, #chips .err') ? '1' : '0';
+    syncMini();
+    const wideOK = W >= 460 && W >= H * 1.25;
+    const fits = () => wrap.scrollHeight <= wrap.clientHeight + 1 && wrap.scrollWidth <= wrap.clientWidth + 1;
+    for (const size of SIZES) {
+      // Querformat nur, wenn rechts etwas steht (bei s / xs nur mit FBH-Karte)
+      const wide = wideOK && size !== 'xs0' && ((size !== 's' && size !== 'xs') || fbh === 1);
+      de.dataset.size = size;
+      de.dataset.wide = wide ? '1' : '0';
+      if (size === 'l' || size === 'm') {
+        let d = Math.floor(Math.min(240, wide ? (W - 52) * 0.45 : W - 32));
+        if (d < 150) continue;
+        de.style.setProperty('--dial', d + 'px');
+        if (fits()) return;
+        d -= wrap.scrollHeight - wrap.clientHeight;
+        if (d < 150) continue;
+        de.style.setProperty('--dial', d + 'px');
+        if (fits()) return;
+        continue;
+      }
+      if (size === 'xs' && !fbh) { de.dataset.size = 'xs0'; return; }
+      if (size === 'xs0' || fits()) return;
+    }
+  }
+  if ($('mpw')) $('mpw').onclick = () => $('pw').click();
+  $('malert').innerHTML = ALERT_SVG;
+  $('malert').onclick = () => $('ibtn').click();
+  // nach jedem Neuzeichnen (Chips, Werte) die Ansicht neu prüfen – noch bevor der Browser zeichnet
+  let layoutQueued = false;
+  new MutationObserver(() => {
+    if (layoutQueued) return;
+    layoutQueued = true;
+    queueMicrotask(() => { layoutQueued = false; layout(); });
+  }).observe($('wrap'), { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style'] });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
+  // Popup durch Tippen daneben schließen (wie „Schließen“ bzw. „Abbrechen“)
+  document.querySelectorAll('.pop').forEach(p => p.addEventListener('click', e => { if (e.target === p) p.classList.remove('show'); }));
   function renderMini() {
     const mm = MODES[s.mode];
     $('mset').innerHTML = fmt(s.set) + '<span class="u">°C</span>';
@@ -598,4 +716,7 @@
   window.addEventListener('resize', layout);
   if (window.ResizeObserver) new ResizeObserver(layout).observe(document.documentElement);
   layout();
+
+  // ---------- Touch (iPhone / iPad) ----------
+  document.addEventListener('touchstart', () => {}, { passive: true });  // :active-Rückmeldung auf iOS
 </script>

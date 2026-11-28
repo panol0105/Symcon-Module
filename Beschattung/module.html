@@ -15,7 +15,7 @@
   .cb { display:inline-flex; align-items:center; justify-content:center; gap:6px; border:1px solid var(--line); border-radius:10px;
         padding:8px 12px; cursor:pointer; background:#fff; color:var(--txt); font-weight:500; font-size:13px;
         transition:background .15s, color .15s, transform .08s; }
-  .cb:hover { background:#f6f8fb; }
+  @media (hover:hover) { .cb:hover { background:#f6f8fb; } }
   .cb:active { transform:scale(.95); background:#dfe6f0; }
   .cb.active { border-color:var(--mc); color:var(--mc); }
   .cb.busy { color:var(--sub); background:var(--cell); cursor:wait; }
@@ -41,8 +41,10 @@
   .ctl .cb { flex:1; }
   .pbar { position:absolute; left:0; bottom:0; height:3px; background:var(--mc); transition:width .5s linear; }
   .empty { color:var(--sub); font-size:14px; text-align:center; padding:20px 0; }
-  /* ---- anpassungsfähige Ansicht: Dichte nach Platz pro Eintrag (data-density), zwei Spalten bei breiten Kacheln ---- */
+  /* ---- anpassungsfähige Ansicht (iPhone / iPad / Browser) ----
+     data-density: full / mid / compact / summary (nur Übersicht), data-cols: 1–3, data-narrow: schmale Kachel */
   html[data-cols="2"] .list { display:grid; grid-template-columns:1fr 1fr; align-content:start; }
+  html[data-cols="3"] .list { display:grid; grid-template-columns:1fr 1fr 1fr; align-content:start; }
   html[data-density=compact] .row { padding:7px 12px; }
   html[data-density=compact] .ic { width:30px; height:30px; }
   html[data-density=compact] .ic svg { width:17px; height:17px; }
@@ -53,6 +55,36 @@
   .ctl.inline .lbl { display:none; }
   html[data-density=mid] .sl, html[data-density=compact] .sl { display:none; }
   html[data-narrow="1"] .bar .lbl { display:none; }
+  /* schmale Kachel (z. B. halbe Breite auf dem iPhone): Name oben, Status und Tasten darunter */
+  html[data-narrow="1"] .head { flex-wrap:wrap; row-gap:6px; }
+  html[data-narrow="1"] .head > .mid { flex:1 1 calc(100% - 52px); }
+  html[data-narrow="1"] .head > .ctl.inline { margin-left:auto; }
+  html[data-narrow="1"] .row .sub { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  /* Übersicht: sehr kleine Kachel – nur Zusammenfassung und Sammeltasten, Einzelheiten über ⤢ */
+  html[data-density=summary] .list { display:none; }
+  html[data-density=summary] .wrap { justify-content:center; }
+  html[data-density=summary] .bar { flex-wrap:wrap; }
+  html[data-density=summary] .bar .chips { flex-basis:100%; }
+  html[data-density=summary] .bar .cb, html[data-density=summary] .bar .act-btn { flex:1; }
+  html[data-density=summary] .bar .cb, html[data-density=summary] .bar .act-btn { justify-content:center; padding:10px 12px; }
+  html[data-density=summary] .chips { justify-content:center; }
+  html[data-density=summary] .chip:nth-child(n+3) { display:none; }
+  /* ---- Touch (iPhone / iPad) ---- */
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; -webkit-tap-highlight-color:transparent; }
+  body { overscroll-behavior:none; }
+  .wrap, .list, .box { -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+  button, .tgl, .head, .chip, .seg button { touch-action:manipulation; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  input[type=range] { touch-action:pan-y; }
+  @media (pointer:coarse) {
+    .btn { width:40px; height:40px; }
+    .seg button { min-height:40px; }
+    .day { width:36px; height:36px; }
+    input, select, textarea { font-size:16px; }  /* verhindert das automatische Hineinzoomen von iOS */
+    input[type=range] { height:32px; }
+    .tgl { width:52px; height:30px; border-radius:15px; }
+    .tgl::after { width:24px; height:24px; }
+    .tgl.on::after, .on .tgl::after { left:25px; }
+  }
 </style>
 
 <div class="wrap">
@@ -215,20 +247,90 @@
   $('allup').onclick = () => send('all_up');
   $('alldown').onclick = () => send('all_down');
 
-  // ---------- anpassungsfähige Ansicht ----------
-  // Platz pro Eintrag bestimmt die Dichte: full = alles, mid = ohne Schieberegler, compact = einzeilig
-  // needFull / needMid: benötigte Höhe aller Einträge in der vollen bzw. mittleren Ansicht (px)
-  function listLayout(needFull, needMid) {
-    const w = window.innerWidth || document.documentElement.clientWidth;
-    const h = (window.innerHeight || document.documentElement.clientHeight) - 48 - 46;
-    const cols = w >= 640 ? 2 : 1;
-    const d = needFull / cols <= h ? 'full' : needMid / cols <= h ? 'mid' : 'compact';
-    const el = document.documentElement;
-    el.dataset.density = d;
-    el.dataset.cols = String(cols);
-    el.dataset.narrow = w < 330 ? '1' : '0';
-    return d;
+  const HAS_SUMMARY = true;
+  // ---------- anpassungsfähige Ansicht (iPhone / iPad / Browser) ----------
+  // Die Dichte wird gemessen: volle Ansicht, ohne Schieberegler, einzeilig – die erste, die ganz passt.
+  // Passt nicht einmal die einzeilige Liste und wären weniger als anderthalb Einträge sichtbar, zeigt die Kachel nur die Übersicht.
+  const LIST_ORDER = ['full', 'mid', 'compact'];
+  let FORCE = null, fitting = false;
+  function listLayout() {
+    const de = document.documentElement;
+    const w = window.innerWidth || de.clientWidth;
+    const cols = w >= 960 ? 3 : w >= 600 ? 2 : 1;
+    de.dataset.cols = String(cols);
+    de.dataset.narrow = w < 330 ? '1' : '0';
+    const d = FORCE || 'full';
+    de.dataset.density = d;
+    return d === 'summary' ? 'compact' : d;
   }
+  const renderOnce = render;
+  render = function () {
+    if (fitting) return renderOnce();
+    fitting = true;
+    try {
+      const sc = document.querySelector('.wrap') || document.querySelector('.list');
+      const fits = () => sc.scrollHeight <= sc.clientHeight + 1;
+      let ok = false;
+      // Wie viele Einträge sind (mindestens teilweise) sichtbar?
+      const visible = () => {
+        const rows = [...document.querySelectorAll('#list .row')];
+        if (!rows.length) return 99;
+        const list = $('list'), rh = rows[0].offsetHeight + 6;
+        const room = sc.clientHeight - (list.getBoundingClientRect().top - sc.getBoundingClientRect().top) - 12;
+        return room / rh * (+document.documentElement.dataset.cols || 1);
+      };
+      const H = window.innerHeight || document.documentElement.clientHeight;
+      for (const d of LIST_ORDER) {
+        FORCE = d; renderOnce();
+        if (fits()) { ok = true; break; }
+        // hohe Kachel (z. B. Detailansicht auf dem iPhone): volle Ansicht mit Scrollen, wenn gut zwei Einträge sichtbar sind
+        if (d === 'full' && H >= 640 && visible() >= 2.5) { ok = true; break; }
+      }
+      if (!ok && HAS_SUMMARY) {
+        if (document.querySelectorAll('#list .row').length > 2 && visible() < 1.5) { FORCE = 'summary'; renderOnce(); }
+      }
+    } finally { FORCE = null; fitting = false; }
+  };
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => render());
   let resizeT = null;
   window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(render, 80); });
+
+  // ---------- Touch (iPhone / iPad) ----------
+  document.addEventListener('touchstart', () => {}, { passive: true });  // :active-Rückmeldung auf iOS
+
+  // Schieberegler auf iOS: Tippen oder waagerechtes Ziehen auf der ganzen Leiste setzt den Wert (iOS reagiert sonst nur auf den Knopf).
+  // Senkrechtes Wischen bleibt Scrollen.
+  function bindRange(el) {
+    if (el._touch) return;
+    el._touch = true;
+    let x0 = 0, y0 = 0, mode = 0;  // 0 = offen, 1 = Regler, 2 = Scrollen
+    const val = x => {
+      const r = el.getBoundingClientRect(), min = el.min === '' ? 0 : +el.min, max = el.max === '' ? 100 : +el.max, st = +el.step || 1;
+      let v = min + (x - r.left - 12) / Math.max(1, r.width - 24) * (max - min);
+      v = Math.round(v / st) * st;
+      return Math.max(min, Math.min(max, v));
+    };
+    const set = x => { const v = val(x); if (+el.value !== v) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); } };
+    el.addEventListener('touchstart', e => { const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; mode = 0; el._swipe = false; el._v0 = el.value; }, { passive: true });
+    el.addEventListener('touchmove', e => {
+      const t = e.touches[0], dx = Math.abs(t.clientX - x0), dy = Math.abs(t.clientY - y0);
+      if (!mode && (dx > 6 || dy > 6)) {
+        mode = dx >= dy ? 1 : 2;
+        if (mode === 2) { el._swipe = true; el.value = el._v0; }  // Scrollen: Wert nicht verändern
+      }
+      if (mode === 1) { e.preventDefault(); set(t.clientX); }
+    }, { passive: false });
+    el.addEventListener('touchend', e => {
+      if (mode === 2) { el.value = el._v0; setTimeout(() => { el._swipe = false; }, 400); return; }
+      e.preventDefault();
+      set(e.changedTouches[0].clientX);
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }, { passive: false });
+  }
+  // beim senkrechten Wischen über einen Regler keine Werte senden (manche Browser springen beim Antippen auf die Stelle)
+  ['input', 'change'].forEach(t => document.addEventListener(t, e => {
+    if (e.target._swipe) { e.stopImmediatePropagation(); e.target.value = e.target._v0; }
+  }, true));
+  new MutationObserver(() => document.querySelectorAll('input[type=range]').forEach(bindRange)).observe(document.body, { childList: true, subtree: true });
+  document.querySelectorAll('input[type=range]').forEach(bindRange);
 </script>
