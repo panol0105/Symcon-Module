@@ -113,3 +113,15 @@ Format: dreistufig Haupt/Mittel/Unter, z. B. 3/1/20. Eine ausgewählte Variable 
 Weichen die Geräte voneinander ab, zeigt die Kachel „≠ … · angleichen“. Ein Tipp bringt alle Geräte auf den Stand des Hauptgeräts.
 Mit „Abweichungen automatisch angleichen“ übernimmt das Modul eine Bedienung an einem einzelnen Gerät (z. B. Fernbedienung) nach 15 Sekunden für alle Geräte des Raums.
 Im Status-Fenster lässt sich jedes Gerät auch einzeln ein- und ausschalten.
+
+## Anpassungsfähige Ansichten (ab Version 3.2)
+
+Die Größe einer Kachel legst du weiterhin im Bearbeitungsmodus der Visualisierung fest – ein Modul kann sie nicht vorgeben. Alle Kacheln passen ihren Inhalt aber automatisch an die eingestellte Größe an:
+
+| Kachel | Groß | Mittel | Kompakt |
+|---|---|---|---|
+| Klima Kachel / Klima Gruppe | ab 640 px Höhe: alles inkl. Lüfter und Lamellen | ab 440 px: Drehregler, Betriebsart, ohne Lüfter/Lamellen | darunter: Zeile mit −, Soll, Ist, Betriebsart, + |
+| Klima + FBH | ab 910 px | ab 590 px: FBH-Karte ohne Betriebsarten und Ventilbalken | darunter: kompakte Zeilen für Klima und FBH |
+| Fußbodenheizung | ab 560 px | ab 460 px | darunter: kompakte Zeile |
+
+Listen (Lampen, Steckdosen, Beschattung, Fenster/Türen/Tore) wählen die Dichte nach dem Platz pro Eintrag (voll → mittel → kompakt). Ab 640 px Breite werden die Einträge zweispaltig angezeigt. Bei der Beschattung zeigt die kompakte Ansicht statt der Schieberegler nur die Tasten Auf/Stopp/Ab. Reicht der Platz auch kompakt nicht, kann die Kachel gescrollt werden.

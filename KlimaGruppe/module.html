@@ -88,6 +88,30 @@
   .clegend .li { cursor:pointer; user-select:none; }
   .clegend .li.off { opacity:.35; text-decoration:line-through; }
   .clegend i { display:inline-block; width:16px; height:3px; border-radius:2px; margin-right:6px; vertical-align:middle; }
+  /* ---- anpassungsfähige Ansicht: klein / mittel / groß (data-size am html-Element) ---- */
+  .mini { display:none; width:100%; align-items:center; justify-content:space-between; gap:10px; background:var(--cell);
+          border-radius:14px; padding:12px; box-sizing:border-box; }
+  .mini .mv { text-align:center; min-width:0; }
+  .mini b { font-size:34px; font-weight:700; letter-spacing:-.5px; }
+  .mini .u { font-size:15px; font-weight:500; margin-left:2px; }
+  .mini .ms { display:block; font-size:12px; color:var(--sub); }
+  .mini .mm { display:block; font-size:12px; font-weight:600; color:var(--mc); }
+  .mini .btn { background:#fff; }
+  html[data-size=s] .mini { display:flex; }
+  html[data-size=s] .dial, html[data-size=s] .pm,
+  html[data-size=s] #modesW, html[data-size=s] #fansW, html[data-size=s] #vanesW, html[data-size=s] #valveW,
+  html[data-size=s] #tbtn, html[data-size=s] #cbtn { display:none !important; }
+  html[data-size=s] .chips .chip:nth-child(n+3) { display:none; }
+  html[data-size=s] .wrap { gap:8px; }
+  html[data-size=m] #fansW, html[data-size=m] #vanesW, html[data-size=m] #valveW { display:none !important; }
+  html[data-size=m] .dial { max-width:210px; }
+  html[data-size=s] #fmodes, html[data-size=s] .vbar { display:none !important; }
+  html[data-size=s] .fbh { padding:10px 12px; }
+  html[data-size=s] .frow { margin-bottom:0; }
+  html[data-size=s] .fv b { font-size:24px; }
+  html[data-size=s] .fh { margin-bottom:4px; }
+  html[data-size=s] .ft svg { display:none; }
+  html[data-size=s] .fbh .chip, html[data-size=s][data-fbh='1'] .chips .chip:nth-child(n+2) { display:none; }
 </style>
 
 <div class="wrap" id="wrap">
@@ -99,6 +123,7 @@
     <button class="btn pw" id="pw" title="Ein/Aus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M7 6.3a7 7 0 1 0 10 0"/></svg></button>
   </div>
   <div class="chips" id="chips"></div>
+  <div class="mini" id="mini"><button class="btn" id="mminus" title="Kälter"></button><div class="mv"><b id="mset">--</b><span class="ms" id="mist"></span><span class="mm" id="mmode"></span></div><button class="btn" id="mplus" title="Wärmer"></button></div>
   <div class="dial" id="dial">
     <svg viewBox="0 0 200 200">
       <path id="bg" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="14" stroke-linecap="round"/>
@@ -217,6 +242,8 @@
 
 
   function render() {
+    layout();
+    renderMini();
     const m = MODES[s.mode];
     document.documentElement.style.setProperty('--mc', m ? m[2] : '#2563eb');
     const mx = s.mixed || {};
@@ -548,4 +575,27 @@
     const sv = $('tsave');
     if (sv) decorate(sv, 'timers', 'Speichern');
   }
+
+  // ---------- anpassungsfähige Ansicht ----------
+  // Größe der Kachel bestimmt die Ansicht: groß = alles, mittel = ohne Lüfter/Lamellen bzw. Ventil, klein = kompakt
+  function layout() {
+    const h = window.innerHeight || document.documentElement.clientHeight;
+    const fbh = s.fhas && s.fhas.any ? 1 : 0;
+    const L = 640 + fbh * 270, M = 440 + fbh * 250;
+    const size = h >= L ? 'l' : h >= M ? 'm' : 's';
+    if (document.documentElement.dataset.size !== size) document.documentElement.dataset.size = size;
+  }
+  function renderMini() {
+    const mm = MODES[s.mode];
+    $('mset').innerHTML = fmt(s.set) + '<span class="u">°C</span>';
+    $('mist').textContent = 'Ist ' + fmt(s.act) + ' °C';
+    $('mmode').textContent = s.power ? (mm ? mm[1] : 'Ein') : 'Aus';
+  }
+  $('mminus').innerHTML = $('minus').innerHTML;
+  $('mplus').innerHTML = $('plus').innerHTML;
+  $('mminus').onclick = () => stepSet(-1);
+  $('mplus').onclick = () => stepSet(1);
+  window.addEventListener('resize', layout);
+  if (window.ResizeObserver) new ResizeObserver(layout).observe(document.documentElement);
+  layout();
 </script>

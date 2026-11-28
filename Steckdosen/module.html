@@ -38,6 +38,18 @@
   .tgl.wait { opacity:.6; }
   .tgl:disabled { cursor:default; opacity:.5; }
   .empty { color:var(--sub); font-size:14px; text-align:center; padding:20px 0; }
+  /* ---- anpassungsfähige Ansicht: Dichte nach Platz pro Eintrag (data-density), zwei Spalten bei breiten Kacheln ---- */
+  html[data-cols="2"] .list { display:grid; grid-template-columns:1fr 1fr; align-content:start; }
+  html[data-density=compact] .row { padding:7px 12px; }
+  html[data-density=compact] .ic { width:30px; height:30px; }
+  html[data-density=compact] .ic svg { width:17px; height:17px; }
+  html[data-density=compact] .name { font-size:14px; }
+  html[data-density=compact] .list { gap:6px; }
+  .ctl.inline { margin:0; gap:4px; flex:none; }
+  .ctl.inline .cb { flex:none; padding:7px 9px; }
+  .ctl.inline .lbl { display:none; }
+  html[data-density=mid] .sl, html[data-density=compact] .sl { display:none; }
+  html[data-narrow="1"] .bar .lbl { display:none; }
 </style>
 
 <div class="wrap">
@@ -78,6 +90,7 @@
   function render() {
     const list = $('list');
     const items = data.items || [];
+    listLayout(items.length * 78, items.length * 78);
     if (!items.length) { list.innerHTML = '<div class="empty">Noch keine Steckdosen eingetragen.</div>'; $('chips').innerHTML = ''; return; }
     list.innerHTML = '';
     let onCount = 0;
@@ -128,7 +141,7 @@
     const a = $('alloff');
     a.style.display = items.some(i => i.can && !i.confirm) ? '' : 'none';
     a.className = 'act-btn' + (allState ? ' ' + allState : '');
-    a.innerHTML = allState === 'busy' ? '<span class="spin"></span>Sendet …' : allState === 'done' ? ICON.check + 'Gesendet' : ICON.power + 'Alle aus';
+    a.innerHTML = allState === 'busy' ? '<span class="spin"></span>Sendet …' : allState === 'done' ? ICON.check + 'Gesendet' : ICON.power + '<span class="lbl">Alle aus</span>';
 
     clearTimeout(tick);
     if (Object.keys(pending).length || Object.keys(ask).length || unc) tick = setTimeout(render, 500);
@@ -140,4 +153,21 @@
     requestAction('all_off', true);
     setTimeout(() => { allState = 'done'; render(); setTimeout(() => { allState = null; render(); }, 1500); }, 700);
   };
+
+  // ---------- anpassungsfähige Ansicht ----------
+  // Platz pro Eintrag bestimmt die Dichte: full = alles, mid = ohne Schieberegler, compact = einzeilig
+  // needFull / needMid: benötigte Höhe aller Einträge in der vollen bzw. mittleren Ansicht (px)
+  function listLayout(needFull, needMid) {
+    const w = window.innerWidth || document.documentElement.clientWidth;
+    const h = (window.innerHeight || document.documentElement.clientHeight) - 48 - 46;
+    const cols = w >= 640 ? 2 : 1;
+    const d = needFull / cols <= h ? 'full' : needMid / cols <= h ? 'mid' : 'compact';
+    const el = document.documentElement;
+    el.dataset.density = d;
+    el.dataset.cols = String(cols);
+    el.dataset.narrow = w < 330 ? '1' : '0';
+    return d;
+  }
+  let resizeT = null;
+  window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(render, 80); });
 </script>

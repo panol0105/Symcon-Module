@@ -41,6 +41,18 @@
   .ctl .cb { flex:1; }
   .pbar { position:absolute; left:0; bottom:0; height:3px; background:var(--mc); transition:width .5s linear; }
   .empty { color:var(--sub); font-size:14px; text-align:center; padding:20px 0; }
+  /* ---- anpassungsfähige Ansicht: Dichte nach Platz pro Eintrag (data-density), zwei Spalten bei breiten Kacheln ---- */
+  html[data-cols="2"] .list { display:grid; grid-template-columns:1fr 1fr; align-content:start; }
+  html[data-density=compact] .row { padding:7px 12px; }
+  html[data-density=compact] .ic { width:30px; height:30px; }
+  html[data-density=compact] .ic svg { width:17px; height:17px; }
+  html[data-density=compact] .name { font-size:14px; }
+  html[data-density=compact] .list { gap:6px; }
+  .ctl.inline { margin:0; gap:4px; flex:none; }
+  .ctl.inline .cb { flex:none; padding:7px 9px; }
+  .ctl.inline .lbl { display:none; }
+  html[data-density=mid] .sl, html[data-density=compact] .sl { display:none; }
+  html[data-narrow="1"] .bar .lbl { display:none; }
 </style>
 
 <div class="wrap">
@@ -98,6 +110,7 @@
 
   function render() {
     const list = $('list'), items = data.items || [];
+    const dens = listLayout(items.reduce((a, i) => a + (i.kind === 'blind' && i.canSlat ? 196 : i.canPos ? 160 : 112) + 8, 0), items.length * 120);
     if (!items.length) { list.innerHTML = '<div class="empty">Noch keine Rollläden oder Jalousien eingetragen.</div>'; $('chips').innerHTML = ''; return; }
     list.innerHTML = '';
     let closed = 0, open = 0, moving = 0;
@@ -123,16 +136,16 @@
       r.innerHTML = `<div class="head"><div class="ic">${shade(it.pos, it.kind)}</div>
         <div class="mid"><div class="name">${esc(it.name)}</div><div class="sub">${it.kind === 'blind' ? 'Jalousie' : 'Rollladen'} · ${it.hasPos ? posText(it.pos) : 'ohne Rückmeldung'}</div></div>${pill}</div>`;
 
-      if (it.canPos) r.appendChild(slider(it, 'pos', 'Position', pos));
-      if (it.kind === 'blind' && it.canSlat) r.appendChild(slider(it, 'slat', 'Lamellen', slat));
+      if (dens === 'full' && it.canPos) r.appendChild(slider(it, 'pos', 'Position', pos));
+      if (dens === 'full' && it.kind === 'blind' && it.canSlat) r.appendChild(slider(it, 'slat', 'Lamellen', slat));
 
       if (it.canMove || it.canStop) {
         const ctl = document.createElement('div');
-        ctl.className = 'ctl';
+        ctl.className = 'ctl' + (dens === 'compact' ? ' inline' : '');
         if (it.canMove) ctl.appendChild(button('up_' + it.i, ICON.up, 'Auf', mv && mv.dir === 'up'));
         if (it.canStop) ctl.appendChild(button('stop_' + it.i, ICON.stop, 'Stopp', false));
         if (it.canMove) ctl.appendChild(button('down_' + it.i, ICON.down, 'Ab', mv && mv.dir === 'down'));
-        r.appendChild(ctl);
+        (dens === 'compact' ? r.querySelector('.head') : r).appendChild(ctl);
       }
       if (mv) {
         const b = document.createElement('div');
@@ -153,8 +166,8 @@
 
     const canAll = items.some(i => i.canMove);
     $('allup').style.display = $('alldown').style.display = canAll ? '' : 'none';
-    decorate($('allup'), 'all_up', ICON.up + 'Alle auf');
-    decorate($('alldown'), 'all_down', ICON.down + 'Alle ab');
+    decorate($('allup'), 'all_up', ICON.up + '<span class="lbl">Alle auf</span>');
+    decorate($('alldown'), 'all_down', ICON.down + '<span class="lbl">Alle ab</span>');
 
     clearTimeout(tick);
     if (moving || Object.keys(local).length || Object.keys(press).length) tick = setTimeout(() => { if (!dragging) render(); }, 500);
@@ -185,7 +198,7 @@
 
   function button(key, icon, label, active) {
     const b = document.createElement('button');
-    decorate(b, key, icon + label);
+    decorate(b, key, icon + '<span class="lbl">' + label + '</span>');
     if (active && !press[key]) b.classList.add('active');
     b.onclick = () => send(key);
     return b;
@@ -201,4 +214,21 @@
 
   $('allup').onclick = () => send('all_up');
   $('alldown').onclick = () => send('all_down');
+
+  // ---------- anpassungsfähige Ansicht ----------
+  // Platz pro Eintrag bestimmt die Dichte: full = alles, mid = ohne Schieberegler, compact = einzeilig
+  // needFull / needMid: benötigte Höhe aller Einträge in der vollen bzw. mittleren Ansicht (px)
+  function listLayout(needFull, needMid) {
+    const w = window.innerWidth || document.documentElement.clientWidth;
+    const h = (window.innerHeight || document.documentElement.clientHeight) - 48 - 46;
+    const cols = w >= 640 ? 2 : 1;
+    const d = needFull / cols <= h ? 'full' : needMid / cols <= h ? 'mid' : 'compact';
+    const el = document.documentElement;
+    el.dataset.density = d;
+    el.dataset.cols = String(cols);
+    el.dataset.narrow = w < 330 ? '1' : '0';
+    return d;
+  }
+  let resizeT = null;
+  window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(render, 80); });
 </script>

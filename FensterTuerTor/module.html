@@ -45,6 +45,18 @@
   @keyframes spin { to { transform:rotate(360deg); } }
   .bar { position:absolute; left:0; bottom:0; height:3px; background:var(--mc); transition:width .5s linear; }
   .empty { color:var(--sub); font-size:14px; text-align:center; padding:20px 0; }
+  /* ---- anpassungsfähige Ansicht: Dichte nach Platz pro Eintrag (data-density), zwei Spalten bei breiten Kacheln ---- */
+  html[data-cols="2"] .list { display:grid; grid-template-columns:1fr 1fr; align-content:start; }
+  html[data-density=compact] .row { padding:7px 12px; }
+  html[data-density=compact] .ic { width:30px; height:30px; }
+  html[data-density=compact] .ic svg { width:17px; height:17px; }
+  html[data-density=compact] .name { font-size:14px; }
+  html[data-density=compact] .list { gap:6px; }
+  .ctl.inline { margin:0; gap:4px; flex:none; }
+  .ctl.inline .cb { flex:none; padding:7px 9px; }
+  .ctl.inline .lbl { display:none; }
+  html[data-density=mid] .sl, html[data-density=compact] .sl { display:none; }
+  html[data-narrow="1"] .bar .lbl { display:none; }
 </style>
 
 <div class="wrap">
@@ -98,6 +110,7 @@
 
   function render() {
     const list = $('list'), chips = $('chips');
+    const dens = listLayout(items.reduce((a, i) => a + (i.canOpen || i.canClose ? 126 : 72), 0), items.reduce((a, i) => a + (i.canOpen || i.canClose ? 126 : 72), 0));
     if (!items.length) { list.innerHTML = '<div class="empty">Noch keine Fenster, Türen oder Tore eingetragen.</div>'; chips.innerHTML = ''; return; }
     let anyMoving = false, openNames = [], unknown = [];
     list.innerHTML = '';
@@ -123,10 +136,10 @@
 
       if (it.canOpen || it.canClose) {
         const ctl = document.createElement('div');
-        ctl.className = 'ctl';
+        ctl.className = 'ctl' + (dens === 'compact' ? ' inline' : '');
         if (it.canOpen) ctl.appendChild(button(it, 'open', mv));
         if (it.canClose) ctl.appendChild(button(it, 'close', mv));
-        r.appendChild(ctl);
+        (dens === 'compact' ? r.querySelector('.head') : r).appendChild(ctl);
       }
       if (mv) {
         const bar = document.createElement('div');
@@ -165,7 +178,7 @@
       b.classList.add('ask');
       b.innerHTML = icon + 'Wirklich ' + label.toLowerCase() + '?';
     } else {
-      b.innerHTML = icon + label;
+      b.innerHTML = icon + '<span class="lbl">' + label + '</span>';
       if (mv && mv.dir === dir) b.classList.add('active');
     }
     b.onclick = () => {
@@ -187,4 +200,21 @@
     };
     return b;
   }
+
+  // ---------- anpassungsfähige Ansicht ----------
+  // Platz pro Eintrag bestimmt die Dichte: full = alles, mid = ohne Schieberegler, compact = einzeilig
+  // needFull / needMid: benötigte Höhe aller Einträge in der vollen bzw. mittleren Ansicht (px)
+  function listLayout(needFull, needMid) {
+    const w = window.innerWidth || document.documentElement.clientWidth;
+    const h = (window.innerHeight || document.documentElement.clientHeight) - 48 - 46;
+    const cols = w >= 640 ? 2 : 1;
+    const d = needFull / cols <= h ? 'full' : needMid / cols <= h ? 'mid' : 'compact';
+    const el = document.documentElement;
+    el.dataset.density = d;
+    el.dataset.cols = String(cols);
+    el.dataset.narrow = w < 330 ? '1' : '0';
+    return d;
+  }
+  let resizeT = null;
+  window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(render, 80); });
 </script>
