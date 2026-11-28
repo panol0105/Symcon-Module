@@ -8,8 +8,11 @@
   body { margin:0; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; color:var(--txt); }
   button { font-family:inherit; }
   svg { fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-  .wrap { display:flex; flex-direction:column; gap:10px; height:100%; box-sizing:border-box; padding:var(--head) 14px 12px; overflow-y:auto; }
-  /* einspaltig: Spalten auflösen und Reihenfolge festlegen; breit: zwei Spalten (links live, rechts heute + Verlauf) */
+  .wrap { position:relative; height:100%; box-sizing:border-box; overflow:hidden; }
+  /* Die Bühne enthält alles und wird als Ganzes skaliert – so passt die Kachel in jeder Größe ohne Scrollen */
+  .stage { position:absolute; left:0; top:var(--head); box-sizing:border-box; padding:0 14px 12px; display:flex; flex-direction:column; gap:10px; transform-origin:0 0; }
+  #probe { position:absolute; left:0; top:0; width:1px; height:var(--head); visibility:hidden; pointer-events:none; }
+  /* einspaltig: Spalten auflösen und Reihenfolge festlegen; breit: zwei oder drei Spalten */
   .col { display:contents; }
   #flowBox, #mini { order:1; } #alerts { order:2; } #peak { order:3; } #todayBox { order:4; } #loads { order:5; } #hist { order:6; }
   h4 { margin:0 0 6px; font-size:12px; font-weight:600; color:var(--sub); text-transform:uppercase; letter-spacing:.4px; }
@@ -27,14 +30,14 @@
   .flow .nd circle { fill:#fff; stroke-width:2; }
   .flow .nd.on circle { fill:var(--bg); }
   .flow .nd .ic { stroke-width:1.8; }
-  .flow .v { font-size:13px; font-weight:600; fill:var(--txt); stroke:none; font-family:inherit; }
+  .flow .v { font-size:13px; font-weight:600; fill:var(--txt); stroke:none; font-family:inherit; font-variant-numeric:tabular-nums; }
   .flow .t { font-size:10.5px; fill:var(--sub); stroke:none; font-family:inherit; }
 
   /* Kurzansicht (sehr kleine Kachel) */
   .mini { display:none; grid-template-columns:1fr 1fr; gap:6px; }
   .mini div { background:var(--cell); border-radius:12px; padding:8px 10px; min-width:0; }
   .mini small { display:block; font-size:11px; color:var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .mini b { display:block; font-size:17px; font-weight:600; white-space:nowrap; }
+  .mini b { display:block; font-size:17px; line-height:23px; font-weight:600; white-space:nowrap; font-variant-numeric:tabular-nums; }
 
   /* Hinweise */
   .alert { display:flex; gap:8px; align-items:flex-start; font-size:12px; line-height:1.35; background:var(--warnbg); color:var(--warn); border-radius:10px; padding:7px 10px; }
@@ -49,23 +52,23 @@
   .ld .li { width:28px; height:28px; border-radius:8px; display:flex; align-items:center; justify-content:center; background:var(--cell); color:var(--c); grid-row:span 2; }
   .ld .li svg { width:16px; height:16px; }
   .ld .ln2 { font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .ld .lv { font-size:13px; font-weight:600; text-align:right; white-space:nowrap; }
+  .ld .lv { font-size:13px; font-weight:600; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
   .ld .lb { grid-column:2 / 4; height:4px; border-radius:2px; background:var(--cell); overflow:hidden; }
   .ld .lb i { display:block; height:100%; background:var(--c); border-radius:2px; transition:width .4s; }
   .ld.off .lv { color:var(--sub); font-weight:400; }
 
   /* Kennzahlen */
-  .kpis { display:grid; grid-template-columns:repeat(auto-fill, minmax(96px, 1fr)); gap:6px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fill, minmax(104px, 1fr)); gap:6px; }
   .kpi { background:var(--cell); border-radius:12px; padding:8px 10px; min-width:0; }
   .kpi small { display:block; font-size:11px; color:var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .kpi b { display:block; font-size:15px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .kpi b { display:block; font-size:15px; line-height:21px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
   .kpi.g b { color:var(--ok); }
 
   /* Lastspitze */
   .peak { background:var(--cell); border-radius:14px; padding:10px 12px; }
   .peak:empty { display:none; }
   .peak .pt { display:flex; justify-content:space-between; gap:8px; font-size:12px; color:var(--sub); }
-  .peak .pv2 { font-size:20px; font-weight:700; margin:2px 0 6px; }
+  .peak .pv2 { font-size:20px; font-weight:700; margin:2px 0 6px; font-variant-numeric:tabular-nums; }
   .peak .pv2 small { font-size:12px; font-weight:500; color:var(--sub); margin-left:4px; }
   .peak .bar { position:relative; height:10px; border-radius:5px; background:#fff; overflow:visible; }
   .peak .bar i { position:absolute; left:0; top:0; bottom:0; border-radius:5px; background:var(--ok); transition:width .4s; }
@@ -97,24 +100,32 @@
   .loading { opacity:.5; }
 
   /* ---- anpassungsfähige Ansicht (iPhone / iPad / Browser) ----
-     data-density: full (alles), mid (ohne Verlauf), compact (knapper), mini (nur Zahlen) · data-wide: zwei Spalten */
-  html[data-density=mid] .hist, html[data-density=compact] .hist, html[data-density=mini] .hist { display:none; }
+     data-density: full (alles) · lite (Verlauf ohne Kennzahl-Kacheln) · mid (ohne Verlauf) · compact (knapp) · mini (nur Zahlen) · micro
+     data-cols: 1, 2 oder 3 Spalten · data-page: live oder hist (Verlauf als eigene Seite auf kleinen Kacheln) */
+  html[data-density=mid] .hist, html[data-density=compact] .hist, html[data-density=mini] .hist, html[data-density=micro] .hist { display:none; }
+  .hsum { display:none; font-size:12px; color:var(--sub); line-height:1.45; font-variant-numeric:tabular-nums; }
+  html[data-density=lite] .hsum, html[data-density=tight] .hsum { display:block; }
+  html[data-density=lite] #htot, html[data-density=lite] #hload, html[data-density=tight] #htot, html[data-density=tight] #hload, html[data-density=tight] .legend { display:none; }
+  html[data-density=tight] .chart { min-height:110px; }
+  html[data-density=tight] .chart svg { height:110px; }
   html[data-density=mid] .ld .lb { display:none; }
   html[data-density=mid] .ld { row-gap:0; }
   html[data-density=mid] .ld .li { grid-row:auto; width:24px; height:24px; }
-  /* knapp: Flussbild passt sich der Höhe an, nur die wichtigsten Kennzahlen, Verbraucher über ⤢ */
+  /* knapp: nur die wichtigsten Kennzahlen */
   html[data-density=compact] .loads { display:none; }
   html[data-density=compact] .kpi { padding:6px 8px; }
-  html[data-density=compact] .kpi b { font-size:14px; }
+  html[data-density=compact] .kpi b { font-size:14px; line-height:20px; }
   html[data-density=compact] .kpis .kpi:nth-child(n+5) { display:none; }
+  html[data-density=compact] .kpis { grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); }
   html[data-density=compact] .flow { max-width:300px; }
-  html[data-density=compact]:not([data-wide="1"]) .flow svg { max-height:calc(100vh - var(--head) - 150px); min-height:110px; width:auto; max-width:100%; margin:0 auto; }
   html[data-density=compact] .peak .ps { display:none; }
-  /* micro: nur Verbrauch und Netz (plus Lastspitze) */
+  /* Flussbild verkleinert (Höhe setzt die Anpassung) */
+  .flow.shrink svg { width:auto; max-width:100%; margin:0 auto; }
+  /* micro: nur Verbrauch und Netz */
   html[data-density=micro] .hist, html[data-density=micro] .flow, html[data-density=micro] .loads, html[data-density=micro] .todayBox, html[data-density=micro] .alerts,
-  html[data-density=micro] .peak .ps, html[data-density=micro] .peak .bar, html[data-density=micro] .peak .pt, html[data-density=micro] .mini div:nth-child(n+3) { display:none !important; }
+  html[data-density=micro] .peak, html[data-density=micro] .mini div:nth-child(n+3) { display:none !important; }
   html[data-density=micro] .mini { display:grid; }
-  html[data-density=micro] .wrap { gap:6px; }
+  html[data-density=micro] .stage { gap:6px; }
   html[data-density=micro] .peak { padding:6px 10px; }
   html[data-density=micro] .peak .pv2 { font-size:14px; margin:0; }
   html[data-density=micro] .peak .pl { display:inline; }
@@ -122,7 +133,7 @@
   html[data-density=mini] .flow, html[data-density=mini] .loads, html[data-density=mini] .todayBox,
   html[data-density=mini] .peak .ps, html[data-density=mini] .peak .bar, html[data-density=mini] .peak .pt { display:none !important; }
   html[data-density=mini] .mini { display:grid; }
-  html[data-density=mini] .wrap { gap:6px; }
+  html[data-density=mini] .stage { gap:6px; }
   html[data-density=mini] .peak { padding:6px 10px; }
   html[data-density=mini] .peak .pv2 { font-size:14px; margin:0; }
   .peak .pl { display:none; }
@@ -131,13 +142,28 @@
   .alerts .sum { display:none; }
   html[data-density=compact] .alerts .full, html[data-density=mini] .alerts .full { display:none; }
   html[data-density=compact] .alerts .sum, html[data-density=mini] .alerts .sum { display:flex; }
-  /* schmale Kachel: Zahlen statt Flussbild */
-  html[data-narrow="1"] .flow { display:none !important; }
-  html[data-narrow="1"] .mini { display:grid; }
-  html[data-wide="1"] .wrap { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.15fr); align-content:start; column-gap:16px; }
-  html[data-wide="1"] .col { display:flex; flex-direction:column; gap:10px; min-width:0; }
+  /* schmale Kachel: Zahlen statt Flussbild (sehr schmal: einspaltig) */
+  html[data-narrow="1"] .flow, html[data-narrow="2"] .flow { display:none !important; }
+  html[data-narrow="1"] .mini, html[data-narrow="2"] .mini { display:grid; }
   html[data-narrow="1"] .kpis { grid-template-columns:1fr 1fr; }
-  html[data-narrow="1"] .seg button { font-size:12px; }
+  html[data-narrow="2"] .kpis, html[data-narrow="2"] .mini { grid-template-columns:1fr; }
+  html[data-narrow="1"] .seg button, html[data-narrow="2"] .seg button { font-size:12px; }
+  /* mehrspaltig (iPad, Browser, iPhone quer) */
+  html[data-cols="2"] .stage { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.15fr); align-items:start; column-gap:16px; }
+  html[data-cols="3"] .stage { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr); align-items:start; column-gap:16px; }
+  html[data-cols="2"] .col, html[data-cols="3"] .col { display:flex; flex-direction:column; gap:10px; min-width:0; }
+  html[data-cols="2"] #colC { display:none; }
+  /* Verlauf als eigene Seite */
+  html[data-page=hist] #colA, html[data-page=hist] #todayBox, html[data-page=hist] #loads { display:none !important; }
+  html[data-page=hist] .hist { display:flex !important; }
+  .th { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 6px; }
+  .th h4 { margin:0; }
+  .pill { display:none; border:1px solid var(--line); background:#fff; color:var(--house); border-radius:999px; padding:5px 12px; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap; font-family:inherit; }
+  .pill:active { background:var(--housebg); }
+  html[data-page=live][data-density=mid] #toHist, html[data-page=live][data-density=compact] #toHist { display:inline-block; }
+  html[data-page=hist] #toLive { display:inline-block; }
+  .hrow { display:flex; align-items:center; gap:8px; }
+  .hrow .seg { flex:1; min-width:0; }
   /* ---- Touch (iPhone / iPad) ---- */
   html { -webkit-text-size-adjust:100%; text-size-adjust:100%; -webkit-tap-highlight-color:transparent; }
   body { overscroll-behavior:none; }
@@ -156,7 +182,8 @@
   }
 </style>
 
-<div class="wrap" id="wrap">
+<div class="wrap" id="wrap"><div id="probe"></div>
+ <div class="stage" id="stage">
   <div class="col" id="colA">
     <div class="flow" id="flowBox"><svg id="flow" viewBox="0 0 320 210"></svg></div>
     <div class="mini" id="mini"></div>
@@ -165,18 +192,21 @@
     <div class="loads" id="loads"></div>
   </div>
   <div class="col" id="colB">
-    <div class="todayBox" id="todayBox"><h4>Heute</h4><div class="kpis" id="kpis"></div></div>
+    <div class="todayBox" id="todayBox"><div class="th"><h4>Heute</h4><button class="pill" id="toHist">Verlauf ›</button></div><div class="kpis" id="kpis"></div></div>
     <div class="hist" id="hist">
-      <div class="seg" id="per"><button data-p="day">Tag</button><button data-p="week">Woche</button><button data-p="month">Monat</button><button data-p="year">Jahr</button></div>
+      <div class="hrow"><button class="pill" id="toLive">‹ Jetzt</button><div class="seg" id="per"><button data-p="day">Tag</button><button data-p="week">Woche</button><button data-p="month">Monat</button><button data-p="year">Jahr</button></div></div>
       <div class="hnav"><button class="nav" id="prev" title="früher">‹</button><b id="hlab">–</b><button class="nav" id="next" title="später">›</button></div>
       <div class="chart" id="chart"></div>
       <div class="legend" id="legend"></div>
       <div class="hsel" id="hsel"></div>
+      <div class="hsum" id="hsum"></div>
       <div class="kpis" id="htot"></div>
       <div class="loads" id="hload"></div>
       <div class="hint" id="hhint"></div>
     </div>
   </div>
+  <div class="col" id="colC"></div>
+ </div>
 </div>
 
 <script>
@@ -199,19 +229,18 @@
   const svgIcon = (n, size) => '<svg viewBox="0 0 24 24"' + (size ? ' width="' + size + '" height="' + size + '"' : '') + '>' + ICON[n] + '</svg>';
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-  // ---------- Zahlen ----------
+  // ---------- Zahlen: Leistung, Energie und Geld immer mit zwei Nachkommastellen ----------
   const nf = (v, d) => Number(v).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
-  function fW(w) {
-    if (w === null || w === undefined) return '–';
-    const a = Math.abs(w);
-    return a >= 1e6 ? nf(w / 1e6, 2) + ' MW' : a >= 1e5 ? nf(w / 1e3, 0) + ' kW' : a >= 1000 ? nf(w / 1e3, 1) + ' kW' : nf(w, 0) + ' W';
+  // Einheit so wählen, dass höchstens drei Stellen vor dem Komma stehen (kW → MW → GW)
+  function unit(v, units) {
+    let i = 0;
+    while (i < units.length - 1 && Math.abs(v) >= 999.995) { v /= 1000; i++; }
+    if (Math.abs(v) < 0.005) v = 0;            // kein „-0,00“
+    return nf(v, 2) + ' ' + units[i];
   }
-  function fE(k) {
-    if (k === null || k === undefined) return '–';
-    const a = Math.abs(k);
-    return a >= 1e4 ? nf(k / 1e3, 1) + ' MWh' : a >= 1000 ? nf(k / 1e3, 2) + ' MWh' : a >= 100 ? nf(k, 0) + ' kWh' : a >= 10 ? nf(k, 1) + ' kWh' : nf(k, 2) + ' kWh';
-  }
-  const fKW = kw => kw === null || kw === undefined ? '–' : nf(kw, kw >= 100 ? 0 : 1) + ' kW';
+  const fW = w => w === null || w === undefined ? '–' : unit(w / 1000, ['kW', 'MW', 'GW']);
+  const fE = k => k === null || k === undefined ? '–' : unit(k, ['kWh', 'MWh', 'GWh']);
+  const fKW = kw => kw === null || kw === undefined ? '–' : unit(kw, ['kW', 'MW', 'GW']);
   const fP = p => p === null || p === undefined ? '–' : nf(p, 0) + ' %';
   const fEur = e => (e < 0 ? '−' : '') + nf(Math.abs(e), 2) + ' €';
   const hm = ts => { const d = new Date(ts * 1000); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
@@ -234,8 +263,18 @@
   }
 
   // ---------- Energiefluss ----------
+  // Schriftfaktor für Werte/Beschriftung im Flussbild (wird es klein dargestellt, wächst die Schrift mit)
+  let flowK = [1, 1];
+  function setFlowK() {
+    const w = $('flow').getBoundingClientRect().width;
+    if (!w) return;
+    const sc = w / 320;
+    flowK = [Math.round(Math.min(1.35, Math.max(1, 12.5 / (13 * sc))) * 20) / 20, Math.round(Math.min(1.2, Math.max(1, 10 / (10.5 * sc))) * 20) / 20];
+  }
   function buildFlow() {
     const pv = s.has.pv, bat = s.has.bat, y = pv ? 132 : 58, H = pv ? 214 : 140;
+    const [kv, kt] = flowK, fv = ' style="font-size:' + (13 * kv).toFixed(1) + 'px"', ft = ' style="font-size:' + (10.5 * kt).toFixed(1) + 'px"';
+    const b1 = r0 => r0 + 4 + 12 * kv, b2 = r0 => b1(r0) + 2 + 12 * kt;
     const N = { pv: [160, 38], grid: [52, y], house: [160, y], bat: [268, y] }, r = 26;
     const home = s.site === 'industry' ? 'industry' : 'home';
     let h = '';
@@ -246,8 +285,8 @@
     if (bat) h += line('fBat', 160 + r, y, 268 - r, y, 'var(--bat)');
     const node = (id, x, yy, icon, col, bg, below) => '<g class="nd" id="n' + id + '" style="--bg:' + bg + '"><circle cx="' + x + '" cy="' + yy + '" r="' + r + '" stroke="' + col + '"/>'
       + '<g class="ic" stroke="' + col + '" transform="translate(' + (x - 12) + ',' + (yy - 12) + ')">' + ICON[icon] + '</g>'
-      + (below ? '<text class="v" id="v' + id + '" x="' + x + '" y="' + (yy + r + 16) + '" text-anchor="middle"></text><text class="t" id="t' + id + '" x="' + x + '" y="' + (yy + r + 30) + '" text-anchor="middle"></text>'
-               : '<text class="v" id="v' + id + '" x="' + (x + r + 8) + '" y="' + (yy - 2) + '"></text><text class="t" id="t' + id + '" x="' + (x + r + 8) + '" y="' + (yy + 12) + '"></text>') + '</g>';
+      + (below ? '<text class="v"' + fv + ' id="v' + id + '" x="' + x + '" y="' + (yy + b1(r)).toFixed(1) + '" text-anchor="middle"></text><text class="t"' + ft + ' id="t' + id + '" x="' + x + '" y="' + (yy + b2(r)).toFixed(1) + '" text-anchor="middle"></text>'
+               : '<text class="v"' + fv + ' id="v' + id + '" x="' + (x + r + 8) + '" y="' + (yy - 2) + '"></text><text class="t"' + ft + ' id="t' + id + '" x="' + (x + r + 8) + '" y="' + (yy + 12 * kt).toFixed(1) + '"></text>') + '</g>';
     if (pv) h += node('Pv', 160, 38, 'pv', 'var(--pv)', 'var(--pvbg)', false);
     h += node('Grid', 52, y, 'grid', 'var(--grid)', 'var(--gridbg)', true);
     h += node('House', 160, y, home, 'var(--house)', 'var(--housebg)', true);
@@ -266,7 +305,7 @@
     e.style.strokeWidth = on ? Math.min(6, 2 + Math.log10(Math.max(20, Math.abs(w)) / 20) * 1.4).toFixed(1) : '';
   }
   function drawFlow() {
-    const sig = [s.has.pv, s.has.bat, s.site].join();
+    const sig = [s.has.pv, s.has.bat, s.site, flowK].join();
     if (sig !== flowSig) { buildFlow(); flowSig = sig; }
     const p = s.p, g = p.grid;
     // Netz: Bezug fließt zum Haus, Einspeisung vom Haus weg
@@ -322,11 +361,20 @@
     const k = [['Verbrauch', fE(t.cons)], ['Netzbezug', fE(t.imp)]];
     if (s.has.pv || t.exp > 0) k.push(['Einspeisung', fE(t.exp)]);
     if (s.has.pv) k.push(['PV-Erzeugung', fE(t.pv)]);
-    if (s.has.bat) { k.push(['Speicher geladen', fE(t.in)]); k.push(['Speicher entladen', fE(t.out)]); }
+    if (s.has.bat) { k.push(['In Speicher', fE(t.in)]); k.push(['Aus Speicher', fE(t.out)]); }
     if (t.aut !== null && (s.has.pv || s.has.bat)) k.push(['Autarkie', fP(t.aut), 'g']);
     if (t.eig !== null && s.has.pv) k.push(['Eigenverbrauch', fP(t.eig), 'g']);
     if (t.cost !== null) k.push([t.cost < 0 ? 'Ertrag' : 'Kosten', fEur(Math.abs(t.cost))]);
     return k.map(x => '<div class="kpi' + (x[2] ? ' ' + x[2] : '') + '"><small>' + esc(x[0]) + '</small><b>' + esc(x[1]) + '</b></div>').join('');
+  }
+  // Summen eines Zeitraums als eine Zeile (wenn für Kennzahl-Kacheln kein Platz ist)
+  function sumLine(t) {
+    const k = ['Verbrauch ' + fE(t.cons), 'Netzbezug ' + fE(t.imp)];
+    if (s.has.pv || t.exp > 0) k.push('Einspeisung ' + fE(t.exp));
+    if (s.has.pv) k.push('PV ' + fE(t.pv));
+    if (t.aut !== null && (s.has.pv || s.has.bat)) k.push('Autarkie ' + fP(t.aut));
+    if (t.cost !== null) k.push((t.cost < 0 ? 'Ertrag ' : 'Kosten ') + fEur(Math.abs(t.cost)));
+    return k.join(' · ');
   }
   function drawPeak() {
     const box = $('peak'), pk = s.peak;
@@ -339,7 +387,7 @@
     info.push('Ø bisher ' + fKW(avg));
     if (lim > 0) info.push('Grenze ' + fKW(lim));
     if (pk.month !== null) info.push('Monatsspitze ' + fKW(pk.month) + ' (' + dm(pk.monthT) + ' ' + hm(pk.monthT) + ')');
-    if (pk.pricePower > 0 && pk.month !== null) info.push('Leistungspreis dafür ≈ ' + nf(pk.month * pk.pricePower, 0) + ' € im Jahr');
+    if (pk.pricePower > 0 && pk.month !== null) info.push('Leistungspreis dafür ≈ ' + fEur(pk.month * pk.pricePower) + ' im Jahr');
     box.innerHTML = '<div class="pt"><span>Lastspitze · Viertelstunde ' + hm(pk.q0) + '–' + hm(pk.q1) + '</span><span>' + (lvl === 'alarm' ? 'Grenze wird überschritten' : lvl === 'warn' ? 'Vorwarnung' : '') + '</span></div>'
       + '<div class="pv2"><span class="pl">Lastspitze: </span>Prognose ' + fKW(fc) + '</div>'
       + '<div class="bar"><i style="width:' + Math.min(100, (fc || 0) / scale * 100).toFixed(1) + '%"></i>' + (lim > 0 ? '<em style="left:' + (lim / scale * 100).toFixed(1) + '%" title="Grenze"></em>' : '') + '</div>'
@@ -373,20 +421,23 @@
     const h = wantHist();
     $('hist').classList.toggle('loading', !h);
     if (!h) { $('hlab').textContent = '…'; return; }
-    const key = h.key + '|' + h.at + '|' + selBar + '|' + $('chart').clientWidth + '|' + s.has.pv;
+    const key = h.key + '|' + h.at + '|' + selBar + '|' + $('chart').clientWidth + 'x' + $('chart').clientHeight + '|' + s.has.pv;
     if (key === histDrawn) return;
     histDrawn = key;
     $('hlab').textContent = h.label;
     // Diagramm: oberhalb Verbrauch (Eigenversorgung + Netzbezug), unterhalb Einspeisung
     const rows = h.rows, n = rows.length, solar = s.has.pv || s.has.bat || rows.some(r => r.exp > 0);
-    const W = Math.max(200, $('chart').clientWidth), H = 150, L = 30, B = 16, T = 6;
+    const W = Math.max(200, $('chart').clientWidth), H = Math.max(90, $('chart').clientHeight || 150), B = 16, T = 6;
     const up = rows.map(r => solar ? Math.max(r.cons, r.imp) : Math.max(r.cons, r.imp));
     const maxU = Math.max(0.001, ...up), maxD = solar ? Math.max(0, ...rows.map(r => r.exp)) : 0;
     const tot = maxU + maxD, y0 = T + (H - T - B) * (maxU / tot), sc = (H - T - B) / tot;
+    // Achse: zwei Nachkommastellen, ab 1.000 kWh in MWh; linker Rand so breit wie die längste Beschriftung
+    const big = Math.max(maxU, maxD) >= 999.995, lab = v => nf(v / (big ? 1000 : 1), 2).replace('-', '−');
+    const L = Math.max(30, Math.ceil(Math.max(lab(maxU).length, maxD > 0 ? lab(-maxD).length : 0) * 6) + 6);
     const bw = (W - L) / n, gap = Math.min(4, bw * 0.25);
     let g = '<line class="ax" x1="' + L + '" y1="' + y0.toFixed(1) + '" x2="' + W + '" y2="' + y0.toFixed(1) + '"/>';
-    const tick = v => '<text x="' + (L - 4) + '" y="' + (y0 - v * sc + 3).toFixed(1) + '" text-anchor="end">' + esc(fE(v).replace(' kWh', '').replace(' MWh', ' M')) + '</text>';
-    g += tick(maxU) + (maxD > 0 ? tick(-maxD) : '') + '<text x="' + (L + 3) + '" y="' + (T + 7) + '">' + (maxU >= 1000 ? 'MWh' : 'kWh') + '</text>';
+    const tick = v => '<text x="' + (L - 4) + '" y="' + (y0 - v * sc + 3).toFixed(1) + '" text-anchor="end">' + esc(lab(v)) + '</text>';
+    g += tick(maxU) + (maxD > 0 ? tick(-maxD) : '') + '<text x="' + (L + 3) + '" y="' + (T + 7) + '">' + (big ? 'MWh' : 'kWh') + '</text>';
     rows.forEach((r, i) => {
       const x = L + i * bw + gap / 2, w = Math.max(1, bw - gap);
       if (i === selBar) g += '<rect class="selb" x="' + (L + i * bw) + '" y="0" width="' + bw + '" height="' + (H - B) + '"/>';
@@ -411,6 +462,7 @@
       $('hsel').textContent = XN[h.period](selBar) + ': ' + parts.join(' · ');
     } else $('hsel').textContent = 'Balken antippen für Einzelwerte';
     $('htot').innerHTML = kpiList(h.tot);
+    $('hsum').textContent = sumLine(h.tot);
     // Verbraucher im Zeitraum
     const lsum = h.loads.reduce((a, l) => a + l.kwh, 0);
     const lr = h.loads.map(l => ({ name: l.name, kind: l.kind, kwh: l.kwh }));
@@ -428,7 +480,6 @@
   // ---------- Zeichnen ----------
   function render() {
     if (!s) return;
-    listLayout();
     document.documentElement.dataset.anim = s.anim ? '1' : '0';
     drawFlow();
     drawMini();
@@ -444,61 +495,170 @@
   $('next').onclick = () => { if (sel.o > 0) { sel = { p: sel.p, o: sel.o - 1 }; selBar = -1; histDrawn = ''; render(); } };
   $('chart').onclick = e => { const r = e.target.closest('rect[data-i]'); if (!r) return; const i = +r.dataset.i; selBar = selBar === i ? -1 : i; histDrawn = ''; render(); };
 
-  // ---------- anpassungsfähige Ansicht (iPhone / iPad / Browser) ----------
-  // Gewählt wird die ausführlichste Ansicht, die ganz passt: alles → ohne Verlauf → knapp → nur Zahlen.
-  // Hohe Kacheln (z. B. vergrößert auf dem iPhone) zeigen alles und scrollen. Breite Kacheln: Verlauf rechts daneben.
-  let FORCE = null, fitting = false;
-  function listLayout() {
-    const de = document.documentElement, w = window.innerWidth || de.clientWidth, h = window.innerHeight || de.clientHeight;
-    de.dataset.narrow = w < 330 ? '1' : '0';
-    de.dataset.wide = w >= 700 && w >= h * 1.15 && FORCE !== 'mini' && FORCE !== 'micro' ? '1' : '0';
-    de.dataset.density = FORCE || 'full';
-    if (FORCE !== 'compact') $('flow').style.maxHeight = '';
+  // ---------- anpassungsfähige Ansicht: passt immer ohne Scrollen ----------
+  // Die Ansicht wird als Ganzes stufenlos skaliert (größere Kachel = größere Schrift). Gewählt wird die ausführlichste
+  // Ansicht, die mit gut lesbarer Schrift passt – ein-, zwei- oder dreispaltig:
+  //   full (alles) → lite (Verlauf ohne Kennzahl-Kacheln) → mid (ohne Verlauf, Taste „Verlauf“) → compact → mini (nur Zahlen) → micro.
+  // Auf kleinen Kacheln (iPhone) öffnet die Taste „Verlauf“ den Verlauf als eigene Seite, „Jetzt“ führt zurück.
+  const DENS = [['full', 0.95], ['lite', 0.9], ['mid', 0.85], ['compact', 0.8], ['mini', 0.75], ['micro', 0.7]];
+  const DENS_HIST = [['full', 0.95], ['lite', 0.85], ['tight', 0.75]];
+  const FLOWMIN = { full: 150, lite: 140, mid: 120, compact: 90 };       // kleinste Höhe des Flussbilds
+  // Aufteilung auf die Spalten A | B | C (einspaltig legt CSS „order“ die Reihenfolge fest)
+  const PL = {
+    '1':  [['flowBox', 'mini', 'alerts', 'peak', 'loads'], ['todayBox', 'hist'], []],
+    '2a': [['flowBox', 'mini', 'alerts', 'peak', 'loads'], ['todayBox', 'hist'], []],
+    '2b': [['flowBox', 'mini', 'alerts', 'peak'], ['todayBox', 'loads', 'hist'], []],
+    '2c': [['flowBox', 'mini', 'alerts', 'peak', 'todayBox'], ['loads', 'hist'], []],
+    '2d': [['flowBox', 'mini', 'alerts', 'peak', 'todayBox', 'loads'], ['hist'], []],
+    '3a': [['flowBox', 'mini', 'alerts', 'peak'], ['todayBox', 'loads'], ['hist']],
+    '3c': [['flowBox', 'mini', 'alerts', 'peak', 'loads'], ['todayBox'], ['hist']],
+    '3b': [['flowBox', 'mini', 'alerts', 'peak'], ['todayBox'], ['loads', 'hist']]
+  };
+  const CAND = { full: ['3a', '3c', '2a', '2b', '2c', '2d', '1'], lite: ['3a', '3c', '2a', '2b', '2c', '2d', '1'], mid: ['3b', '2a', '2c', '1'], compact: ['2a', '1'], mini: ['1'], micro: ['1'] };
+  let page = 'live', placed = '', memo = null, fitting = false;
+
+  function geo() {
+    const de = document.documentElement;
+    const W = window.innerWidth || de.clientWidth, H = window.innerHeight || de.clientHeight, head = $('probe').offsetHeight;
+    return { W, H, head, Ah: Math.max(60, H - head) };
   }
+  // vergrößern nur auf großen Kacheln (iPad, Browser)
+  const zcap = g => g.W >= 600 && g.Ah >= 280 ? 1.25 : g.W >= 480 ? 1.1 : 1;
+  function layoutsFor(g, d) {
+    if (page === 'hist' || g.W < 330) return ['1'];
+    const r = g.W / g.Ah;
+    return CAND[d].filter(L => L[0] === '3' ? g.W >= 760 && r >= 1.45 : L[0] === '2' ? g.W >= 480 && r >= 0.7 : g.W < 900 || r < 1.5);
+  }
+  function place(L) {
+    if (placed === L) return;
+    placed = L;
+    PL[L].forEach((ids, i) => { const col = $(['colA', 'colB', 'colC'][i]); ids.forEach(id => col.appendChild($(id))); });
+  }
+  function applyPlan(p, g) {
+    const de = document.documentElement;
+    de.dataset.page = page;
+    de.dataset.density = p.d;
+    de.dataset.cols = p.L[0];
+    de.dataset.narrow = g.W < 250 ? '2' : g.W < 330 ? '1' : '0';
+    place(p.L);
+    const st = $('stage');
+    st.style.width = (g.W / p.z).toFixed(2) + 'px';
+    st.style.transform = 'scale(' + p.z.toFixed(4) + ')';
+    $('flowBox').classList.toggle('shrink', p.fh > 0);
+    $('flow').style.height = p.fh > 0 ? p.fh + 'px' : '';
+  }
+  const hOf = (p, g) => { applyPlan(p, g); return $('stage').offsetHeight; };
+  const fitsAt = (p, g) => hOf(p, g) * p.z <= g.Ah + 0.5;
+
+  // größte Skalierung bis zcap, bei der die Ansicht passt; reicht das nicht für gut lesbare Schrift (zt),
+  // wird das Flussbild verkleinert. null = passt nicht lesbar
+  // Flussbild nie kleiner als 230 Bildpunkte breit darstellen – sonst wird die Beschriftung unleserlich
+  const FLOWW = 230;
+  function flowOk(p, g) {
+    if (g.W < 330 || page !== 'live' || p.d === 'mini' || p.d === 'micro') return true;
+    applyPlan(p, g);
+    return $('flow').getBoundingClientRect().width >= FLOWW - 0.5;
+  }
+  function solve(L, d, zt, g) {
+    const zmax = zcap(g), P = (z, fh) => ({ L, d, z, fh: fh || 0 });
+    // Flussbild so weit verkleinern, dass die Ansicht beim Maßstab zz passt (nie kleiner als FLOWW breit)
+    const shrinkAt = zz => {
+      if (!FLOWMIN[d] || g.W < 330 || page !== 'live') return null;
+      const q = P(zz), hh = hOf(q, g), fb = $('flowBox').offsetHeight, vb = $('flow').viewBox.baseVal;
+      const fmin = Math.max(FLOWMIN[d], Math.ceil(FLOWW / zz * vb.height / vb.width));
+      const want = Math.floor(fb - (hh - g.Ah / zz)) - 1;
+      if (want < fmin || want >= fb) return null;
+      q.fh = want;
+      return fitsAt(q, g) && flowOk(q, g) ? q : null;
+    };
+    if (fitsAt(P(zmax), g)) return flowOk(P(zmax), g) ? P(zmax) : null;
+    if (!fitsAt(P(zt), g)) return shrinkAt(zt);           // selbst mit kleinster lesbarer Schrift zu hoch
+    if (!flowOk(P(zt), g)) return null;                    // Spalte zu schmal für das Flussbild
+    let lo = zt, hi = zmax;                                 // größten passenden Maßstab einpassen
+    if (zmax > 1 && fitsAt(P(1), g)) lo = 1;               // Maßstab 1 passt meistens – zuerst prüfen
+    for (let i = 0; i < 5 && hi - lo > 0.015; i++) { const m = (lo + hi) / 2; if (fitsAt(P(m), g)) lo = m; else hi = m; }
+    // unter Maßstab 1: lieber das Flussbild verkleinern und die Schrift lesbar lassen
+    return (lo < 1 && shrinkAt(Math.min(1, zmax))) || P(lo);
+  }
+  function search(g) {
+    const list = page === 'hist' ? DENS_HIST : DENS;
+    document.documentElement.dataset.density = list[0][0];
+    renderOnce();                                         // Inhalt einmal zeichnen; die Ansichten unterscheiden sich nur per CSS
+    for (const [d, zt] of list) {
+      document.documentElement.dataset.density = d;
+      let best = null;
+      for (const L of layoutsFor(g, d)) {
+        const p = solve(L, d, zt, g);
+        if (p && (!best || p.z > best.z + 0.01)) best = p;
+        if (best && best.z >= zcap(g) - 0.001) break;
+      }
+      if (best) return best;
+    }
+    const p = { L: '1', d: list[list.length - 1][0], z: 1, fh: 0 };
+    p.z = Math.max(0.3, Math.min(1, g.Ah / hOf(p, g)));
+    return p;
+  }
+
+  // Werte nie abschneiden: passt ein Wert nicht in sein Feld, wird seine Gruppe etwas kleiner geschrieben
+  const FITG = [['#mini b', 9], ['#kpis .kpi b', 9], ['#htot .kpi b', 9], ['#loads .lv', 9], ['#hload .lv', 9], ['#kpis .kpi small', 9.5], ['#htot .kpi small', 9.5], ['#mini small', 9.5]];
+  function fitValues() {
+    const groups = FITG.map(([q]) => [...document.querySelectorAll(q)]);
+    groups.forEach(els => els.forEach(e => { if (e.style.fontSize) e.style.fontSize = ''; }));
+    groups.map(els => {
+      const vis = els.filter(e => e.offsetParent !== null);
+      let k = 1;
+      vis.forEach(e => {
+        const room = e.classList.contains('lv') ? e.parentNode.clientWidth * 0.5 : e.clientWidth;
+        if (room > 0 && e.scrollWidth > room + 0.5) k = Math.min(k, room / e.scrollWidth);
+      });
+      return [vis, k];
+    }).forEach(([vis, k], i) => {
+      if (k >= 1 || !vis.length) return;
+      const n = Math.max(FITG[i][1], Math.floor((parseFloat(getComputedStyle(vis[0]).fontSize) || 14) * k * 4) / 4) + 'px';
+      vis.forEach(e => { e.style.fontSize = n; });
+    });
+  }
+
   const renderOnce = render;
   render = function () {
+    if (!s) return;
     if (fitting) return renderOnce();
     fitting = true;
     try {
-      const sc = $('wrap'), H = window.innerHeight || document.documentElement.clientHeight;
-      for (const d of ['full', 'mid', 'compact', 'mini', 'micro']) {
-        FORCE = d; renderOnce();
-        if (sc.scrollHeight <= viewH(sc) + 1 || d === 'micro') break;
-        if (d === 'full' && H >= 600) break;              // hohe Kachel: alles mit Scrollen
-        if (d === 'compact') {
-          // Flussbild so weit verkleinern, dass alles passt (mindestens 90 px hoch)
-          const f = $('flow'), over = sc.scrollHeight - viewH(sc), fh = f.getBoundingClientRect().height;
-          if (fh - over >= 90) { f.style.maxHeight = Math.floor(fh - over) + 'px'; if (sc.scrollHeight <= viewH(sc) + 1) break; }
-          f.style.maxHeight = '';
-        }
-      }
-    } finally { FORCE = null; fitting = false; }
-  };
-
-  // ---------- Leistung: gewählte Dichte merken ----------
-  // Die Suche über alle Dichten (mehrere Probe-Zeichnungen) läuft nur, wenn sich die Größe der Kachel ändert,
-  // der Inhalt nicht mehr passt oder deutlich kleiner wird (dann passt vielleicht eine ausführlichere Ansicht).
-  // Sonst wird genau einmal gezeichnet.
-  (function () {
-    const search = render;
-    let memo = null;
-    const scroller = () => document.querySelector('.wrap') || document.querySelector('.list');
-    render = function () {
-      if (fitting) return renderOnce();
-      const sc = scroller(), size = window.innerWidth + 'x' + window.innerHeight;
+      const g = geo(), size = g.W + 'x' + g.H + 'x' + g.head + page;
+      let p = null;
+      // Leistung: gewählte Ansicht merken – neu gesucht wird nur, wenn sich die Größe ändert,
+      // der Inhalt nicht mehr passt oder deutlich kürzer wird
       if (memo && memo.size === size) {
-        fitting = true;
-        try { FORCE = memo.d; renderOnce(); } finally { FORCE = null; fitting = false; }
-        const h = sc.scrollHeight, fits = h <= viewH(sc) + 1;
-        if (fits === memo.fits && (h >= memo.h - 8 || (fits && memo.d === 'full'))) return;
+        applyPlan(memo.p, g); setFlowK(); renderOnce();
+        const hz = $('stage').offsetHeight * memo.p.z;
+        if (hz <= g.Ah + 0.5 && hz >= memo.hz - Math.max(24, g.Ah * 0.08)) { p = memo.p; memo.hz = Math.min(memo.hz, hz); }
       }
-      search();
-      const h = sc.scrollHeight, d = document.documentElement.dataset.density;
-      memo = { size, d, fits: h <= viewH(sc) + 1, h: memo && memo.size === size && memo.d === d ? Math.min(memo.h, h) : h };
-    };
-    // sobald die Schrift geladen ist, ändern sich die Maße: neu suchen
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { memo = null; render(); });
-  })();
+      if (!p) {
+        p = search(g);
+        applyPlan(p, g); setFlowK(); renderOnce();
+        memo = { size, p, hz: $('stage').offsetHeight * p.z };
+      }
+      fitValues();
+      const st = $('stage');
+      st.style.top = (g.head + Math.max(0, Math.floor((g.Ah - st.offsetHeight * p.z) / 2))) + 'px';
+    } finally { fitting = false; }
+  };
+  // sobald die Schrift geladen ist, ändern sich die Maße: neu suchen
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { memo = null; render(); });
+
+  // Verlauf als eigene Seite (kleine Kacheln); nach zwei Minuten ohne Bedienung zurück zur Live-Ansicht
+  let backT = 0;
+  function setPage(pg) {
+    page = pg; memo = null; selBar = -1; histDrawn = '';
+    clearTimeout(backT);
+    if (pg === 'hist') backT = setTimeout(() => setPage('live'), 120000);
+    render();
+  }
+  $('toHist').onclick = () => setPage('hist');
+  $('toLive').onclick = () => setPage('live');
+  document.addEventListener('pointerdown', () => { if (page === 'hist') { clearTimeout(backT); backT = setTimeout(() => setPage('live'), 120000); } }, { passive: true });
+
   let resizeT = null;
   window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { histDrawn = ''; render(); }, 80); });
   // Verlauf des aktuellen Zeitraums jede Minute auffrischen

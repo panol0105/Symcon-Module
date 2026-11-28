@@ -66,8 +66,8 @@ class Bewegungsmelder extends IPSModule
     private static function defaultRules(): array
     {
         return [
-            ['id' => 'r1', 'name' => 'Tag', 'from' => '06:00', 'to' => '22:00', 'act' => ['t' => 'none'], 'dark' => false, 'after' => 5, 'off' => ['t' => 'off']],
-            ['id' => 'r2', 'name' => 'Nacht', 'from' => '22:00', 'to' => '06:00', 'act' => ['t' => 'none'], 'dark' => false, 'after' => 2, 'off' => ['t' => 'off']]
+            ['id' => 'r1', 'name' => 'Tag', 'from' => '06:00', 'to' => '22:00', 'act' => ['t' => 'none', 'scene' => '', 'lights' => [], 'level' => 100], 'dark' => false, 'after' => 5, 'off' => ['t' => 'none', 'scene' => '']],
+            ['id' => 'r2', 'name' => 'Nacht', 'from' => '22:00', 'to' => '06:00', 'act' => ['t' => 'none', 'scene' => '', 'lights' => [], 'level' => 100], 'dark' => false, 'after' => 2, 'off' => ['t' => 'none', 'scene' => '']]
         ];
     }
 
@@ -240,9 +240,17 @@ class Bewegungsmelder extends IPSModule
 
     // ---------- Zeitfenster ----------
 
+    // Zeitfenster, immer vollständig (auch gespeicherte Daten älterer Versionen)
     private function rules(): array
     {
-        return json_decode($this->ReadAttributeString('Rules'), true) ?: [];
+        $raw = json_decode($this->ReadAttributeString('Rules'), true);
+        $out = [];
+        foreach (is_array($raw) ? array_values($raw) : [] as $i => $r) {
+            if (is_array($r)) {
+                $out[] = $this->cleanRule($r, $i);
+            }
+        }
+        return $out;
     }
 
     private function cleanRule(array $r, int $i): array
@@ -257,7 +265,7 @@ class Bewegungsmelder extends IPSModule
         if ($ot === 'off' && $t !== 'lights') {
             $ot = 'none';          // „Ausschalten“ gibt es nur für ausgewählte Lampen
         }
-        $id = preg_match('/^[a-z0-9]{1,12}$/', (string)($r['id'] ?? '')) ? (string)$r['id'] : 'r' . substr(md5(uniqid('', true)), 0, 6);
+        $id = preg_match('/^[a-z0-9]{1,12}$/', (string)($r['id'] ?? '')) ? (string)$r['id'] : 'r' . substr(md5($i . json_encode($r)), 0, 6);
         return [
             'id'    => $id,
             'name'  => mb_substr(trim((string)($r['name'] ?? '')) ?: 'Zeitfenster ' . ($i + 1), 0, 30),

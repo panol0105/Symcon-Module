@@ -24,19 +24,100 @@ trait KnxAuto
         return $a;
     }
 
-    // GUID des Symcon-Moduls "KNX DPT <n>" anhand des Modulnamens
-    protected function knxModule(int $dpt): string
+    // GUID des Symcon-Moduls "KNX DPT <n>" anhand des Modulnamens (gibt es mehrere, das zum Gateway passende)
+    protected function knxModule(int $dpt, int $gateway = 0): string
     {
         static $cache = [];
-        if (isset($cache[$dpt])) {
-            return $cache[$dpt];
+        $key = $dpt . '|' . $gateway;
+        if (isset($cache[$key])) {
+            return $cache[$key];
         }
+        $found = [];
         foreach (IPS_GetModuleList() as $guid) {
             if (IPS_GetModule($guid)['ModuleName'] === 'KNX DPT ' . $dpt) {
-                return $cache[$dpt] = $guid;
+                $found[] = $guid;
             }
         }
-        throw new Exception('Symcon-Modul „KNX DPT ' . $dpt . '“ nicht gefunden');
+        if (!$found) {
+            throw new Exception('Symcon-Modul „KNX DPT ' . $dpt . '“ nicht gefunden');
+        }
+        foreach ($found as $guid) {
+            if ($gateway > 1 && $this->knxFits($guid, $gateway) === true) {
+                return $cache[$key] = $guid;
+            }
+        }
+        return $cache[$key] = $found[0];
+    }
+
+    // Passt eine Instanz des Moduls $guid unter die Instanz $parent (Datenfluss)? null = nicht prüfbar
+    protected function knxFits(string $guid, int $parent): ?bool
+    {
+        if ($parent <= 1 || !IPS_InstanceExists($parent)) {
+            return false;
+        }
+        $need = IPS_GetModule($guid)['ParentRequirements'] ?? null;
+        $impl = IPS_GetModule(IPS_GetInstance($parent)['ModuleInfo']['ModuleID'])['Implemented'] ?? null;
+        if (!is_array($need) || !is_array($impl) || !$need) {
+            return null;
+        }
+        return (bool)array_intersect(array_map('strtoupper', $need), array_map('strtoupper', $impl));
+    }
+
+    /**
+     * Das ausgewählte KNX-Gateway – oder die passende Instanz daneben, wenn versehentlich die Schnittstelle (I/O)
+     * oder der KNX-Konfigurator ausgewählt wurde. 0 = nichts Passendes gefunden.
+     */
+    protected function knxResolve(int $selected): int
+    {
+        if ($selected <= 1 || !IPS_InstanceExists($selected)) {
+            return 0;
+        }
+        try {
+            $ref = $this->knxModule(1);
+        } catch (Throwable $e) {
+            return $selected;
+        }
+        if ($this->knxFits($ref, $selected) !== false) {
+            return $selected;           // passt (oder lässt sich nicht prüfen)
+        }
+        // übergeordnet, z. B. Konfigurator → Gateway
+        $p = (int)IPS_GetInstance($selected)['ConnectionID'];
+        for ($i = 0; $i < 3 && $p > 1 && IPS_InstanceExists($p); $i++) {
+            if ($this->knxFits($ref, $p)) {
+                return $p;
+            }
+            $p = (int)IPS_GetInstance($p)['ConnectionID'];
+        }
+        // untergeordnet, z. B. Schnittstelle (I/O) → Gateway
+        $hit = [];
+        foreach (IPS_GetInstanceList() as $iid) {
+            if ((int)IPS_GetInstance($iid)['ConnectionID'] === $selected && $this->knxFits($ref, $iid)) {
+                $hit[] = $iid;
+            }
+        }
+        return count($hit) === 1 ? $hit[0] : 0;
+    }
+
+    // Module, die als KNX-Gateway in Frage kommen (für die Auswahlliste im Formular)
+    protected function knxGatewayModules(): array
+    {
+        try {
+            $need = IPS_GetModule($this->knxModule(1))['ParentRequirements'] ?? null;
+        } catch (Throwable $e) {
+            return [];
+        }
+        if (!is_array($need) || !$need) {
+            return [];
+        }
+        $need = array_map('strtoupper', $need);
+        $out = [];
+        foreach (IPS_GetModuleList() as $g) {
+            $impl = IPS_GetModule($g)['Implemented'] ?? null;
+            if (is_array($impl) && array_intersect($need, array_map('strtoupper', $impl))) {
+                $out[] = $g;
+            }
+        }
+        return $out;
     }
 
     // Ausgewähltes KNX-Gateway (0, wenn keins ausgewählt ist)
@@ -100,9 +181,15 @@ trait KnxAuto
     protected function knxSync(array $wanted, int $selected): array
     {
         $errors = [];
-        $gateway = $this->knxGateway($selected);
-        if ($wanted && $gateway === 0) {
+        $chosen = $this->knxGateway($selected);
+        $gateway = $this->knxResolve($chosen);
+        if ($wanted && $chosen === 0) {
             $errors[] = 'Kein KNX-Gateway ausgewählt. Bitte unter „KNX-Gruppenadressen“ das KNX-Gateway auswählen und übernehmen.';
+        } elseif ($wanted && $gateway === 0) {
+            $errors[] = '„' . IPS_GetName($chosen) . '“ ist kein KNX-Gateway. Bitte unter „KNX-Gruppenadressen“ das KNX-Gateway auswählen '
+                . '(die Instanz, an der die KNX-Geräte hängen – nicht die Schnittstelle und nicht den Konfigurator).';
+        } elseif ($gateway !== $chosen) {
+            $this->SendDebug('KNX', '„' . IPS_GetName($chosen) . '“ ist nicht das Gateway selbst – verbunden wird mit „' . IPS_GetName($gateway) . '“', 0);
         }
         foreach ($wanted as $ident => $w) {
             try {
@@ -130,7 +217,7 @@ trait KnxAuto
         if ($a === null) {
             throw new Exception('Ungültige Gruppenadresse „' . $w['ga'] . '“ bei ' . $w['name'] . ' (Format Haupt/Mittel/Unter, z. B. 3/1/20)');
         }
-        $guid = $this->knxModule((int)$w['dpt']);
+        $guid = $this->knxModule((int)$w['dpt'], $gateway);
         $iid = $this->knxInstance($ident);
         if ($iid > 0 && IPS_GetInstance($iid)['ModuleInfo']['ModuleID'] !== $guid) {
             IPS_DeleteInstance($iid);   // Datentyp geändert
@@ -141,13 +228,14 @@ trait KnxAuto
             IPS_SetParent($iid, $this->InstanceID);
             IPS_SetIdent($iid, $ident);
         }
-        // mit dem ausgewählten Gateway verbinden
-        $con = IPS_GetInstance($iid)['ConnectionID'];
+        // mit dem Gateway verbinden (vorher prüfen, damit keine Symcon-Warnung „Datenfluss ist inkompatibel“ entsteht)
+        $failed = false;
+        $con = (int)IPS_GetInstance($iid)['ConnectionID'];
         if ($gateway > 1 && $con !== $gateway) {
             if ($con > 0) {
-                IPS_DisconnectInstance($iid);
+                @IPS_DisconnectInstance($iid);
             }
-            IPS_ConnectInstance($iid, $gateway);
+            $failed = $this->knxFits($guid, $gateway) === false || @IPS_ConnectInstance($iid, $gateway) === false;
         }
         IPS_SetName($iid, $w['name']);
         IPS_SetInfo($iid, 'Automatisch angelegt von ' . IPS_GetName($this->InstanceID) . ' (GA ' . implode('/', $a) . ')');
@@ -165,6 +253,9 @@ trait KnxAuto
         if ($vid > 0 && IPS_GetName($vid) !== $w['name']) {
             IPS_SetName($vid, $w['name']);
         }
+        if ($failed) {
+            throw new Exception('„' . $w['name'] . '“ ließ sich nicht mit „' . IPS_GetName($gateway) . '“ verbinden. Bitte unter „KNX-Gruppenadressen“ das KNX-Gateway prüfen.');
+        }
     }
 
     // Prüfsumme der Wunschliste, damit nur bei Änderungen abgeglichen wird
@@ -179,12 +270,27 @@ trait KnxAuto
         return md5(json_encode([$wanted, $gateway, $missing, $this->knxUnconnected($wanted)]));
     }
 
-    // Formular-Elemente für Gateway-Auswahl
+    // Formular-Elemente für Gateway-Auswahl (zur Auswahl stehen nur passende KNX-Gateways)
     protected function knxGatewayElements(): array
     {
-        return [
-            ['type' => 'SelectInstance', 'name' => 'KnxGateway', 'caption' => 'KNX-Gateway (für Gruppenadressen erforderlich)'],
-            ['type' => 'Label', 'caption' => 'Trägst du eine Gruppenadresse ein (Format 3/1/20), legt das Modul beim Übernehmen die passende KNX-Instanz samt Variable mit dem jeweiligen Namen an. Eine ausgewählte Variable hat Vorrang vor der Gruppenadresse.']
-        ];
+        $select = ['type' => 'SelectInstance', 'name' => 'KnxGateway', 'caption' => 'KNX-Gateway (für Gruppenadressen erforderlich)'];
+        $valid = $this->knxGatewayModules();
+        if ($valid) {
+            $select['validModules'] = $valid;
+        }
+        $out = [$select];
+        try {
+            $chosen = $this->knxGateway($this->ReadPropertyInteger('KnxGateway'));
+            $gateway = $this->knxResolve($chosen);
+            if ($chosen > 0 && $gateway === 0) {
+                $out[] = ['type' => 'Label', 'caption' => '⚠ „' . IPS_GetName($chosen) . '“ ist kein KNX-Gateway. Bitte das KNX-Gateway wählen (die Instanz, an der die KNX-Geräte hängen).'];
+            } elseif ($gateway !== $chosen) {
+                $out[] = ['type' => 'Label', 'caption' => 'Hinweis: „' . IPS_GetName($chosen) . '“ ist nicht das Gateway selbst – verbunden wird mit „' . IPS_GetName($gateway) . '“.'];
+            }
+        } catch (Throwable $e) {
+            // Formular trotzdem anzeigen
+        }
+        $out[] = ['type' => 'Label', 'caption' => 'Trägst du eine Gruppenadresse ein (Format 3/1/20), legt das Modul beim Übernehmen die passende KNX-Instanz samt Variable mit dem jeweiligen Namen an. Eine ausgewählte Variable hat Vorrang vor der Gruppenadresse.'];
+        return $out;
     }
 }

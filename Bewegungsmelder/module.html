@@ -250,6 +250,11 @@
     // gerade gespeichert: kurz die eigene Fassung zeigen, bis Symcon sie bestätigt hat
     if (pendingRules && Date.now() - pendingRules.t < 3000) s.rules = pendingRules.rules;
     else pendingRules = null;
+    // fehlende Angaben ergänzen, damit Anzeige und Bearbeiten immer funktionieren
+    s.rooms = Array.isArray(s.rooms) ? s.rooms : []; s.scenes = Array.isArray(s.scenes) ? s.scenes : [];
+    s.rules = (Array.isArray(s.rules) ? s.rules : []).map(r => Object.assign({}, r, {
+      act: Object.assign({ t: 'none', scene: '', lights: [], level: 100 }, r.act || {}),
+      off: Object.assign({ t: 'none', scene: '' }, r.off || {}) }));
     render();
   }
   let pendingRules = null;
@@ -397,6 +402,10 @@
     edIdx = i;
     const base = i >= 0 ? s.rules[i] : { id: '', name: '', from: '00:00', to: '00:00', act: { t: s.scenes.length ? 'scene' : 'lights', scene: '', lights: [], level: 100 }, dark: false, after: 5, off: { t: 'off', scene: '' } };
     ed = JSON.parse(JSON.stringify(base));
+    // immer vollständig, auch wenn ein Zeitfenster noch nichts schaltet
+    ed.act = Object.assign({ t: 'none', scene: '', lights: [], level: 100 }, ed.act || {});
+    ed.off = Object.assign({ t: 'none', scene: '' }, ed.off || {});
+    if (!Array.isArray(ed.act.lights)) ed.act.lights = [];
     if (ed.act.t === 'scene' && ed.off.t === 'off') ed.off.t = 'none';
     $('eH').textContent = i >= 0 ? 'Zeitfenster bearbeiten' : 'Neues Zeitfenster';
     $('eName').value = ed.name; $('eFrom').value = ed.from; $('eTo').value = ed.to;

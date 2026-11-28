@@ -48,10 +48,15 @@ Module für IP-Symcon ab Version 7.1 (Kachel-Visualisierung mit HTML-SDK, entwic
 - **Quoten:** „Autarkie heute“ und „Eigenverbrauch heute“.
 - **Gewerbe:** „Viertelstunde Ø“, „Prognose“, „Monatsspitze“ und „Lastspitze droht“. Die letzte eignet sich, um z. B. Heizstab oder Wallbox abzuschalten.
 
-**Kachelgrößen:**
-- **Volle Ansicht:** hoch (z. B. vergrößert auf dem iPhone) mit Verlauf, breit zweispaltig.
-- **Mittlere Kachel:** Flussbild und Kennzahlen.
-- **Kleine Kachel:** nur die wichtigsten Zahlen.
+**Zahlen:** Leistung, Energie und Geld stehen immer mit zwei Nachkommastellen da (z. B. 2,83 kW, 18,70 kWh, 0,45 €). Ab 1.000 wechselt die Einheit (kW → MW, kWh → MWh), damit höchstens drei Stellen vor dem Komma stehen. Prozentwerte bleiben ganzzahlig.
+
+**Kachelgrößen (ab Version 4.1):** Die Kachel passt in jeder Größe ohne Scrollen. Sie wird als Ganzes stufenlos skaliert und zeigt immer die ausführlichste Ansicht, die mit gut lesbarer Schrift hineinpasst.
+- **iPad und Browser:** Breite Kacheln sind zwei- oder dreispaltig, mit Flussbild, Heute, Verbrauchern und Verlauf. Das passt auch, wenn die Kachel die Startseite mit zwei kleineren Kacheln teilt:
+  - quer etwa zwei Drittel der Breite und volle Höhe, zwei kleine Kacheln rechts daneben
+  - quer volle Breite und etwa die halbe Höhe, zwei kleine Kacheln darunter
+  - hoch volle Breite und etwa 60 % der Höhe, zwei kleine Kacheln darunter
+- **iPhone:** Ab 2×2 erscheinen Flussbild und Kennzahlen, ab 2×3 zusätzlich die Verbraucher. Der Verlauf öffnet sich über die Taste „Verlauf“ als eigene Seite; „Jetzt“ führt zurück (nach zwei Minuten ohne Bedienung auch automatisch). Kachel 1×1: Verbrauch und Netz.
+- **Werte werden nie abgeschnitten:** Passt eine Zahl nicht in ihr Feld, wird die Schrift dieser Gruppe etwas kleiner.
 
 Die Kachel wird höchstens alle 2 Sekunden aktualisiert; der Wert ist in der Instanz einstellbar.
 
@@ -93,6 +98,8 @@ Die Status-Zentrale zeigt, welche Lichter im Haus eingeschaltet sind.
 Die Lampen-Liste hat dafür drei neue Funktionen: `LL_GetLights`, `LL_GetVariableIDs` und `LL_RequestStatus`. Für die Lampen-Liste selbst gibt es außerdem die Taste „Status vom Gateway abfragen“.
 
 ## Bewegungsmelder
+
+*Ab 4.0.1:* Beim Bearbeiten der Standard-Zeitfenster „Tag“ und „Nacht“ erscheinen bei „Lampen“ wieder die Lampen des Raums (vorher blieb die Liste leer).
 
 **In der Instanz** (einmalig, technisch):
 - **Welche Lampen kann dieser Melder schalten?**
@@ -202,7 +209,7 @@ Beim Klick auf „Übernehmen“ legt das Modul für jede eingetragene Adresse e
 - Instanz und Variable bekommen den Namen „<Name in der Kachel> <Datenpunkt>“, z. B. „Wohnzimmer Fenster Solltemperatur Status“
 - Status-Adressen werden nur lesend angelegt, Steuer-Adressen schreibend
 - wird eine Adresse geändert, passt das Modul die bestehende Instanz an; wird sie gelöscht, entfernt es die Instanz
-- unter „KNX-Gruppenadressen“ kann das KNX-Gateway gewählt werden; ohne Auswahl verbindet Symcon automatisch
+- unter „KNX-Gruppenadressen“ wählst du das KNX-Gateway; zur Auswahl stehen nur passende Gateways. Wurde versehentlich die Schnittstelle (I/O) oder der KNX-Konfigurator gewählt, verbindet das Modul mit dem Gateway daneben und weist im Formular darauf hin (ab 4.0.1, vorher kam die Meldung „Datenfluss ist inkompatibel“)
 
 Format: dreistufig Haupt/Mittel/Unter, z. B. 3/1/20. Eine ausgewählte Variable hat Vorrang vor der Gruppenadresse. Bei ungültigen Adressen zeigt die Instanz einen Fehlerstatus, Details stehen im Meldungen-Fenster.
 

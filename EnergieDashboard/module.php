@@ -84,6 +84,7 @@ class EnergieDashboard extends IPSModule
     public function ApplyChanges()
     {
         parent::ApplyChanges();
+        $this->profiles();
         foreach ($this->GetMessageList() as $id => $msgs) {
             foreach ($msgs as $m) {
                 $this->UnregisterMessage($id, $m);
@@ -630,10 +631,10 @@ class EnergieDashboard extends IPSModule
                 $m = date('Y-m', $st['q'] * 900);
                 $hist = json_decode($this->ReadAttributeString('PeakHist'), true) ?: [];
                 if ($kw > (float)($hist[$m][0] ?? -1)) {
-                    $hist[$m] = [round($kw, 1), $st['q'] * 900];
+                    $hist[$m] = [round($kw, 2), $st['q'] * 900];
                     ksort($hist);
                     $this->WriteAttributeString('PeakHist', json_encode(array_slice($hist, -24, null, true)));
-                    $this->setIfChanged('PeakMonth', round($kw, 1));
+                    $this->setIfChanged('PeakMonth', round($kw, 2));
                 }
             }
             $st = ['q' => $q, 'e' => 0.0, 'first' => time(), 'note' => 0];
@@ -644,12 +645,12 @@ class EnergieDashboard extends IPSModule
         $el = max(30, time() - $q * 900);
         $avg = $st['e'] / ($el / 3600);
         $fc = ($st['e'] + max(0.0, (float)$gridW) / 1000 * ((900 - min(900, $el)) / 3600)) / 0.25;
-        $this->setIfChanged('PeakAvg', round($avg, 1));
-        $this->setIfChanged('PeakForecast', round($fc, 1));
+        $this->setIfChanged('PeakAvg', round($avg, 2));
+        $this->setIfChanged('PeakForecast', round($fc, 2));
         $alarm = $limit > 0 && $fc >= $limit * $this->ReadPropertyInteger('PeakWarnPct') / 100;
         $this->setIfChanged('PeakAlarm', $alarm);
         if ($alarm && !$st['note'] && $el >= 120) {
-            $text = 'Prognose ' . number_format($fc, 0, ',', '.') . ' kW, Grenze ' . number_format($limit, 0, ',', '.') . ' kW (Viertelstunde bis ' . date('H:i', ($q + 1) * 900) . ').';
+            $text = 'Prognose ' . number_format($fc, 2, ',', '.') . ' kW, Grenze ' . number_format($limit, 2, ',', '.') . ' kW (Viertelstunde bis ' . date('H:i', ($q + 1) * 900) . ').';
             if ($this->notify($this->ReadPropertyInteger('NotifyVisu'), 'Lastspitze droht', $text, $fc >= $limit ? 'Alert' : 'Warning')) {
                 $st['note'] = 1;
             }
@@ -793,12 +794,14 @@ class EnergieDashboard extends IPSModule
 
     private function profiles(): void
     {
-        foreach ([['EDB.Watt', ' W', 0], ['EDB.kW', ' kW', 1], ['EDB.Percent', ' %', 0]] as [$n, $sx, $dg]) {
+        foreach ([['EDB.Watt', ' W', 0], ['EDB.kW', ' kW', 2], ['EDB.Percent', ' %', 0]] as [$n, $sx, $dg]) {
             if (!IPS_VariableProfileExists($n)) {
                 IPS_CreateVariableProfile($n, 2);
                 IPS_SetVariableProfileText($n, '', $sx);
                 IPS_SetVariableProfileDigits($n, $dg);
                 IPS_SetVariableProfileIcon($n, $n === 'EDB.Percent' ? 'Intensity' : 'Electricity');
+            } elseif ((int)(IPS_GetVariableProfile($n)['Digits'] ?? $dg) !== $dg) {
+                IPS_SetVariableProfileDigits($n, $dg);       // ältere Version: kW mit einer Nachkommastelle
             }
         }
     }
