@@ -10,6 +10,30 @@ Module für IP-Symcon ab Version 7 (getestet für 9.x), Kachel-Visualisierung.
 - **Steckdosen**: schaltbare Steckdosen als Liste, optional mit Wirkleistung und Wirkarbeit
 - **Beschattung**: Rollläden und Jalousien mit Auf/Stopp/Ab, Schiebereglern für Position und Lamellen
 - **KlimaGruppe**: mehrere KlimaKachel-Instanzen eines Raums als ein Gerät, parallel gesteuert, mit gemeinsamer Auswertung der Rückmeldungen
+- **Szenen**: Szenen der Symcon-Szenensteuerung als Kachel aufrufen, aktive Szene hervorgehoben, optional per langem Druck speichern
+- **StatusZentrale**: alle Lichter des Hauses auf einen Blick, nach Räumen, mit „Alle aus“, „Raum aus“ und „Status abfragen“
+
+## Szenen
+
+Voraussetzung ist das Modul **Szenensteuerung** von Symcon (Module Store). Die Kachel liest die Szenen direkt aus den ausgewählten Szenensteuerungs-Instanzen. Jede Instanz wird als eigene Gruppe angezeigt, z. B. „Wohnen“ und „Schlafen“.
+
+- Die Namen der Szenen kommen von den Szenen-Variablen der Szenensteuerung. Benenne sie dort um, z. B. „Kochen“, „Fernsehen“ oder „Gute Nacht“. Ausgeblendete Szenen-Variablen erscheinen nicht in der Kachel.
+- Das Symbol wählt die Kachel nach dem Namen: Kochen, Fernsehen, Nacht, Lesen, Party, Abwesend, Morgen, Entspannen, Hell, Aus, Arbeit und Bad. Für andere Namen erscheint ein Stern.
+- Die aktive Szene kommt aus der Variable „Aktive Szene“ der Szenensteuerung. Bis die Szenensteuerung die neue Szene meldet, zeigt die Taste einen Ladekreis.
+- Speichern ist optional und standardmäßig aus. Mit „Szene per langem Druck speichern“ öffnet ein langer Druck auf eine Szene eine Rückfrage. Danach werden die aktuellen Werte aller Geräte der Szenensteuerung in dieser Szene gespeichert.
+- Aufruf per Skript: `SZN_CallScene($id, Szenensteuerung, Nummer)` bzw. direkt `SZS_CallScene(Szenensteuerung, Nummer)`.
+
+## Status-Zentrale (Lichter)
+
+Die Status-Zentrale zeigt, welche Lichter im Haus eingeschaltet sind.
+
+- **Quellen:** Alle Lampen-Listen werden automatisch einbezogen. Jede Lampen-Liste ist ein Raum, benannt nach dem Namen der Instanz. In der Liste „Lampen-Listen“ kannst du Räume umbenennen oder ausblenden. Unter „Weitere Lichter“ kannst du beliebige Variablen ergänzen: Boolean bedeutet an/aus, eine Zahl größer als 0 bedeutet an.
+- **Anzeige:** Oben steht, wie viele Lichter an sind, von wie vielen und in wie vielen Räumen. Darunter zeigt die Liste je Raum wahlweise nur die eingeschalteten Lichter, alle Lichter oder die Lichter ohne Rückmeldung.
+- **Bedienung:** Du kannst einzelne Lampen schalten oder einen ganzen Raum ausschalten. „Alle aus“ muss mit zweimal Tippen bestätigt werden; das lässt sich abschalten. Geschaltet wird über die jeweilige Lampen-Liste, deshalb gelten deren Gruppenadressen und Dimmer-Logik.
+- **Status abfragen:** Die Taste fragt alle Status-Adressen der Lampen beim KNX-Gateway ab, über `KNX_RequestStatus`. Das geht auch regelmäßig: Stelle dazu in der Instanz ein Intervall in Minuten ein. Eine Lampe, die noch nie eine Rückmeldung bekam, erscheint als „Keine Rückmeldung“.
+- **Neue Lampen:** Neue Lampen in einer Lampen-Liste erscheinen nach spätestens einer Minute.
+
+Die Lampen-Liste hat dafür drei neue Funktionen: `LL_GetLights`, `LL_GetVariableIDs` und `LL_RequestStatus`. Für die Lampen-Liste selbst gibt es außerdem die Taste „Status vom Gateway abfragen“.
 
 ## Fußbodenheizung (Fussbodenheizung, KlimaFBH)
 

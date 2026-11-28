@@ -131,6 +131,74 @@ class LampenListe extends IPSModule
         }
     }
 
+    // ---------- Schnittstelle für die Status-Zentrale ----------
+
+    // Alle Lampen mit Zustand als JSON (LL_GetLights). on/dim = null: noch keine Rückmeldung empfangen
+    public function GetLights(): string
+    {
+        $out = [];
+        foreach ($this->getLamps() as $i => $l) {
+            $s = $this->shown($l, 'Switch');
+            $d = $this->shown($l, 'Dim');
+            if (!$s && !$d) {
+                continue;
+            }
+            $known = IPS_GetVariable($s ?: $d)['VariableUpdated'] > 0;
+            $dim = null;
+            if ($d && IPS_GetVariable($d)['VariableUpdated'] > 0) {
+                [$min, $max] = $this->range($d, 0, 100);
+                $dim = (int)round((GetValue($d) - $min) / max(0.000001, $max - $min) * 100);
+            }
+            $on = $s ? (bool)GetValue($s) : ($dim !== null && $dim > 0);
+            $out[] = [
+                'i'    => $i,
+                'name' => (string)($l['Name'] ?? 'Lampe'),
+                'on'   => $known ? $on : null,
+                'dim'  => $dim,
+                'can'  => $this->ctrl($l, 'Switch') > 0 || $this->ctrl($l, 'Dim') > 0
+            ];
+        }
+        return json_encode($out);
+    }
+
+    // Variablen, deren Änderung den Zustand ändert (LL_GetVariableIDs)
+    public function GetVariableIDs(): string
+    {
+        $ids = [];
+        foreach ($this->getLamps() as $l) {
+            foreach (['Switch', 'Dim'] as $f) {
+                if ($id = $this->shown($l, $f)) {
+                    $ids[] = $id;
+                }
+            }
+        }
+        return json_encode(array_values(array_unique($ids)));
+    }
+
+    // Zustand aller Lampen beim KNX-Gateway abfragen (LL_RequestStatus)
+    public function RequestStatus(): int
+    {
+        $n = 0;
+        foreach ($this->getLamps() as $l) {
+            foreach (['Switch', 'Dim'] as $f) {
+                $id = $this->shown($l, $f);
+                if (!$id) {
+                    continue;
+                }
+                $iid = IPS_GetParent($id);
+                if (!IPS_InstanceExists($iid) || IPS_GetInstance($iid)['ConnectionID'] == 0 || !function_exists('KNX_RequestStatus')) {
+                    continue;
+                }
+                $module = IPS_GetModule(IPS_GetInstance($iid)['ModuleInfo']['ModuleID'])['ModuleName'] ?? '';
+                if (strpos($module, 'KNX') === 0) {
+                    @KNX_RequestStatus($iid);
+                    $n++;
+                }
+            }
+        }
+        return $n;
+    }
+
     // ---------- Variablen je Lampe ----------
 
     private function getLamps(): array
