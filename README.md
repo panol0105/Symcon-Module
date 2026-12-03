@@ -58,6 +58,12 @@ Module für IP-Symcon ab Version 7.1 (Kachel-Visualisierung mit HTML-SDK, entwic
 - **iPhone:** Ab 2×2 erscheinen Flussbild und Kennzahlen, ab 2×3 zusätzlich die Verbraucher. Der Verlauf öffnet sich über die Taste „Verlauf“ als eigene Seite; „Jetzt“ führt zurück (nach zwei Minuten ohne Bedienung auch automatisch). Kachel 1×1: Verbrauch und Netz.
 - **Werte werden nie abgeschnitten:** Passt eine Zahl nicht in ihr Feld, wird die Schrift dieser Gruppe etwas kleiner.
 
+**Leistungs-Diagramm (ab Version 4.3):** Ein Tipp aufs Flussbild (auf schmalen Kacheln auf die Zahlen) öffnet das Fenster „Leistung“.
+- **Kurven:** alle Wirkleistungen als Linien in kW: Verbrauch, PV, Netz (über null Bezug, unter null Einspeisung), Speicher (über null laden, unter null entladen) und jeder Verbraucher einzeln.
+- **Zeitraum:** 1 h, 6 h oder 24 h; ‹ › blättert in frühere Zeiträume. Der zuletzt gewählte Zeitraum wird gemerkt.
+- **Bedienung:** Ein Tipp auf die Legende blendet eine Kurve aus und wieder ein. Antippen oder Ziehen im Diagramm zeigt alle Werte zu dieser Uhrzeit.
+- **Daten:** Das Modul legt dafür die Variablen „Ø Leistung … (1 min)“ an (auch je Verbraucher), schreibt jede Minute den Mittelwert und speichert sie im Archiv (ca. 0,5 MB je Kurve und Jahr). Der Verlauf beginnt mit dem Update auf 4.3.
+
 Die Kachel wird höchstens alle 2 Sekunden aktualisiert; der Wert ist in der Instanz einstellbar.
 
 ## Leistung und Zuverlässigkeit (ab Version 4.0, alle Module)
@@ -131,6 +137,14 @@ Die Lampen-Liste hat dafür drei neue Funktionen: `LL_GetLights`, `LL_GetVariabl
 **Statusvariablen:** „Bewegung“ und „Sperre“. „Sperre“ ist schaltbar, z. B. für andere Automationen. Per Skript gibt es `BWM_Lock($id, Minuten)` (0 = frei, -1 = dauerhaft) und `BWM_SetRules($id, JSON)`.
 
 **Uhrzeit:** Die Zeitfenster richten sich nach der Uhrzeit des Symcon-Servers. Läuft Symcon in Docker, muss die Zeitzone des Containers stimmen, z. B. `TZ=Europe/Berlin`. Die Tagesleiste zeigt mit dem Strich, welche Uhrzeit Symcon gerade hat.
+
+## Zeitschaltuhr (Klima-Kachel, Klima-Gruppe, Fußbodenheizung, ab Version 4.3)
+
+- **Anzeige in der Kachel:** Ein blauer Chip zeigt die nächste Schaltzeit, z. B. „06:00 · Ein 21 °C“ oder an einem anderen Tag „Mo 06:00 · Ein 21 °C“. Das Uhr-Symbol ist dann blau hinterlegt. Ist die Zeitschaltuhr aus, steht dort grau „Zeitschaltuhr aus“. Ein Tipp auf den Chip öffnet die Schaltzeiten.
+- **Ein/Aus:** Oben im Schaltzeiten-Fenster gibt es den Schalter „Zeitschaltuhr aktiv“. Er wirkt sofort. Aus heißt: alle Schaltzeiten pausiert, sie bleiben gespeichert. Verpasste Zeiten werden beim Wiedereinschalten nicht nachgeholt.
+- **Variable:** „Zeitschaltuhr aktiv“ (Ein/Aus) je Instanz, schaltbar auch per Skript oder Ereignis, z. B. für einen Urlaubsmodus. Nach dem Update ist sie eingeschaltet.
+- **Klima-Gruppe:** Der Schalter der Gruppe schaltet die Zeitschaltuhren aller Klima-Kacheln der Gruppe mit. Steht danach ein Gerät anders, zeigt die Gruppe „teilweise aktiv“.
+- **Klima + Fußbodenheizung in einer Kachel:** Der Chip zeigt die frühere der beiden nächsten Schaltzeiten.
 
 ## Fußbodenheizung (Fussbodenheizung, KlimaFBH)
 

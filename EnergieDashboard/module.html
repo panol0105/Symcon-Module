@@ -181,6 +181,30 @@
     .tgl::after { width:24px; height:24px; }
     .tgl.on::after, .on .tgl::after { left:25px; }
   }
+  /* ---- Leistungs-Diagramm (ab 4.3): Fenster über der Kachel, Tipp aufs Flussbild ---- */
+  .flow, .mini { cursor:pointer; }
+  .pw { position:fixed; inset:0; z-index:30; display:none; align-items:center; justify-content:center; padding:var(--head) 8px 8px; box-sizing:border-box; background:rgba(30,40,55,.35); }
+  .pw.show { display:flex; }
+  .pbx { background:#fff; color:var(--txt); border-radius:16px; padding:14px 16px; width:100%; max-width:720px; height:100%; max-height:620px; box-sizing:border-box; box-shadow:0 10px 30px rgba(0,0,0,.15); display:flex; flex-direction:column; gap:10px; overflow:auto; }
+  .phd { display:flex; align-items:center; justify-content:space-between; }
+  .phd b { font-size:16px; font-weight:500; }
+  .px { width:32px; height:32px; border-radius:50%; border:none; background:var(--cell); color:var(--sub); font-size:15px; cursor:pointer; font-family:inherit; }
+  .pnav { display:flex; align-items:center; gap:8px; }
+  .pnav span { flex:1; text-align:center; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pch { flex:1 1 auto; min-height:110px; position:relative; }
+  .pch svg { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; stroke:none; }
+  .pch .pmsg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; font-size:13px; color:var(--sub); padding:0 12px; }
+  .plg { display:flex; flex-wrap:wrap; gap:6px; }
+  .plg button { font-family:inherit; font-size:12px; padding:4px 10px; border-radius:999px; border:none; background:var(--cell); color:var(--txt); display:flex; align-items:center; gap:6px; cursor:pointer; }
+  .plg button i { width:12px; height:3px; border-radius:2px; display:inline-block; }
+  .plg button.off { opacity:.45; text-decoration:line-through; }
+  .pval { display:grid; grid-template-columns:repeat(auto-fill, minmax(132px, 1fr)); gap:3px 16px; font-size:12px; background:#f6f8fb; border-radius:10px; padding:8px 10px; }
+  .pval:empty { display:none; }
+  .pval div { display:flex; justify-content:space-between; gap:6px; white-space:nowrap; min-width:0; }
+  .pval span { overflow:hidden; text-overflow:ellipsis; }
+  .pval b { font-weight:500; font-variant-numeric:tabular-nums; }
+  .pval .tm { grid-column:1 / -1; color:var(--sub); }
+  @media (max-height:420px) { .pval { display:none; } }
 </style>
 
 <div class="wrap" id="wrap"><div id="probe"></div>
@@ -208,6 +232,17 @@
   </div>
   <div class="col" id="colC"></div>
  </div>
+</div>
+
+<div class="pw" id="pw">
+  <div class="pbx">
+    <div class="phd"><b>Leistung</b><button class="px" id="pwX" aria-label="Schließen">✕</button></div>
+    <div class="seg" id="pwSeg"><button data-h="1">1 h</button><button data-h="6">6 h</button><button data-h="24">24 h</button></div>
+    <div class="pnav"><button class="nav" id="pwPrev" aria-label="früher">‹</button><span id="pwLab"></span><button class="nav" id="pwNext" aria-label="später">›</button></div>
+    <div class="pch" id="pwCh"></div>
+    <div class="plg" id="pwLg"></div>
+    <div class="pval" id="pwVal"></div>
+  </div>
 </div>
 
 <script>
@@ -253,6 +288,12 @@
 
   function handleMessage(data) {
     const d = typeof data === 'string' ? JSON.parse(data) : data;
+    if (d.pwr) {                       // Leistungs-Diagramm: nur das Fenster neu zeichnen
+      d.pwr._t = Date.now();
+      pw.cache[d.pwr.key] = d.pwr;
+      if (d.pwr.key === pwKey()) pwDraw();
+      return;
+    }
     if (d.hist) {
       d.hist._t = Date.now();
       hcache[d.hist.key] = d.hist;
@@ -659,6 +700,137 @@
   $('toHist').onclick = () => setPage('hist');
   $('toLive').onclick = () => setPage('live');
   document.addEventListener('pointerdown', () => { if (page === 'hist') { clearTimeout(backT); backT = setTimeout(() => setPage('live'), 120000); } }, { passive: true });
+
+  // ---------- Leistungs-Diagramm (ab 4.3): Tipp aufs Flussbild bzw. auf die Zahlen ----------
+  // Alle Wirkleistungen als Linien (kW); 1 h / 6 h / 24 h, ‹ › blättert; Legende blendet aus; Antippen/Ziehen zeigt Werte.
+  const PCOL = { cons: 'var(--house)', pv: 'var(--pv)', grid: 'var(--grid)', bat: 'var(--bat)' };
+  const pw = { h: 6, o: 0, hide: new Set(), sel: null, cache: {}, asked: {} };
+  try { pw.h = [1, 6, 24].includes(Number(localStorage.getItem('edbPwH'))) ? Number(localStorage.getItem('edbPwH')) : 6; } catch (e) { /* ohne Speicher */ }
+  const pwKey = () => pw.h + ':' + pw.o;
+  const pwOpenNow = () => $('pw').classList.contains('show');
+  function pwAsk(force) {
+    const k = pwKey(), c = pw.cache[k];
+    if (!force && c && (pw.o > 0 || Date.now() - c._t < 55000)) return;
+    if (Date.now() - (pw.asked[k] || 0) < 3000) return;
+    pw.asked[k] = Date.now();
+    requestAction('pwr', k);
+  }
+  function pwOpen() { pw.sel = null; $('pw').classList.add('show'); pwAsk(); pwDraw(); }
+  function pwClose() { $('pw').classList.remove('show'); }
+  $('flowBox').addEventListener('click', pwOpen);
+  $('mini').addEventListener('click', pwOpen);
+  $('pwX').onclick = pwClose;
+  $('pw').addEventListener('click', e => { if (e.target === $('pw')) pwClose(); });
+  $('pwSeg').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    pw.h = Number(b.dataset.h); pw.o = 0; pw.sel = null;
+    try { localStorage.setItem('edbPwH', String(pw.h)); } catch (x) { /* ohne Speicher */ }
+    pwAsk(); pwDraw();
+  };
+  $('pwPrev').onclick = () => { pw.o++; pw.sel = null; pwAsk(); pwDraw(); };
+  $('pwNext').onclick = () => { if (pw.o > 0) { pw.o--; pw.sel = null; pwAsk(); pwDraw(); } };
+  $('pwLg').onclick = e => {
+    const b = e.target.closest('[data-k]'); if (!b) return;
+    if (pw.hide.has(b.dataset.k)) pw.hide.delete(b.dataset.k); else pw.hide.add(b.dataset.k);
+    pwDraw();
+  };
+  // laufender Zeitraum: jede Minute nachladen
+  setInterval(() => { if (pwOpenNow() && pw.o === 0 && !document.hidden) pwAsk(true); }, 60000);
+  window.addEventListener('resize', () => { if (pwOpenNow()) pwDraw(); });
+
+  const two = n => String(n).padStart(2, '0');
+  const hmD = t => two(t.getHours()) + ':' + two(t.getMinutes());
+  function dayName(t) {
+    const a = new Date(), d0 = new Date(a.getFullYear(), a.getMonth(), a.getDate()), d1 = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+    const diff = Math.round((d0 - d1) / 86400000);
+    return diff === 0 ? 'Heute' : diff === 1 ? 'Gestern' : t.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
+  }
+  function rangeLabel(a, b) {
+    const da = new Date(a * 1000), db = new Date(b * 1000);
+    return da.toDateString() === db.toDateString() ? dayName(da) + ', ' + hmD(da) + ' – ' + hmD(db) : dayName(da) + ' ' + hmD(da) + ' – ' + dayName(db) + ' ' + hmD(db);
+  }
+  // Farbe je Kurve; mehrere Verbraucher gleicher Art werden gestrichelt unterschieden
+  function pwStyle(series) {
+    const seen = {};
+    return series.map(x => {
+      const c = PCOL[x.kind] || KCOL[x.kind] || KCOL.other;
+      const n = seen[x.kind] = (seen[x.kind] || 0) + 1;
+      return { c, dash: !PCOL[x.kind] && n > 1 ? '4 3' : '' };
+    });
+  }
+  function pwValText(x, w) {
+    if (x.kind === 'grid') return [w >= 0 ? 'Netzbezug' : 'Einspeisung', fW(Math.abs(w))];
+    if (x.kind === 'bat') return [w >= 0 ? 'Speicher lädt' : 'Speicher entlädt', fW(Math.abs(w))];
+    return [x.name, fW(w)];
+  }
+  function pwDraw() {
+    if (!pwOpenNow()) return;
+    [...$('pwSeg').children].forEach(b => b.classList.toggle('act', Number(b.dataset.h) === pw.h));
+    $('pwNext').disabled = pw.o === 0;
+    const d = pw.cache[pwKey()], len = pw.h * 3600;
+    const end = d ? d.end : Date.now() / 1000 - pw.o * len;
+    $('pwLab').textContent = rangeLabel(end - len, end);
+    const box = $('pwCh');
+    const msg = t => { box.innerHTML = '<div class="pmsg">' + esc(t) + '</div>'; };
+    if (!d) { msg('Lade …'); $('pwLg').innerHTML = ''; $('pwVal').innerHTML = ''; return; }
+    const st = pwStyle(d.series);
+    $('pwLg').innerHTML = d.series.map((x, i) => '<button data-k="' + esc(x.k) + '" class="' + (pw.hide.has(x.k) ? 'off' : '') + '"><i style="background:' + st[i].c + '"></i>' + esc(x.name) + '</button>').join('');
+    if (!d.archive) { msg('Kein Archiv gefunden – der Leistungsverlauf wird im Symcon-Archiv gespeichert.'); $('pwVal').innerHTML = ''; return; }
+    if (!d.any) { msg('Noch keine Leistungsdaten für diesen Zeitraum'); $('pwVal').innerHTML = ''; return; }
+    const vis = d.series.map((x, i) => [x, i]).filter(([x]) => !pw.hide.has(x.k));
+    // Wertebereich in kW (immer mit Nulllinie)
+    let lo = 0, hi = 0;
+    vis.forEach(([x]) => x.v.forEach(v => { if (v !== null) { lo = Math.min(lo, v / 1000); hi = Math.max(hi, v / 1000); } }));
+    if (hi - lo < 0.1) hi = lo + 0.1;
+    const span = hi - lo, raw = span / 4, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const stp = [1, 2, 2.5, 5, 10].map(f => f * mag).find(f => f >= raw) || 10 * mag;
+    lo = Math.floor(lo / stp - 1e-9) * stp; hi = Math.ceil(hi / stp + 1e-9) * stp;
+    // Ablesen: gewählte Stelle, sonst der letzte Wert (Liste zuerst, damit die Diagrammfläche stimmt)
+    const n = d.n;
+    let k = pw.sel;
+    if (k === null) { for (let j = n - 1; j >= 0 && k === null; j--) if (vis.some(([x]) => x.v[j] !== null)) k = j; }
+    if (k !== null) {
+      k = Math.max(0, Math.min(n - 1, k));
+      const t0 = d.start + k * d.step;
+      const tl = pw.h === 1 ? hm(t0) + ' Uhr' : hm(t0) + '–' + hm(t0 + d.step) + ' Uhr';
+      $('pwVal').innerHTML = '<div class="tm">' + tl + (pw.sel === null ? ' · zuletzt' : '') + '</div>'
+        + vis.map(([x]) => { const v = x.v[k]; if (v === null) return '<div><span>' + esc(x.name) + '</span><b>–</b></div>'; const [a, b] = pwValText(x, v); return '<div><span>' + esc(a) + '</span><b>' + esc(b) + '</b></div>'; }).join('');
+    } else $('pwVal').innerHTML = '';
+    box.innerHTML = '';
+    const W = Math.max(200, box.clientWidth), H = Math.max(100, box.clientHeight);
+    const dec = stp < 1 ? (stp < 0.1 ? 2 : 1) : 0;
+    const L = Math.max(30, Math.ceil(Math.max(nf(hi, dec).length, nf(lo, dec).length + 1) * 6) + 8), R = 6, T = 22, B = 18;
+    const X = i => L + (W - L - R) * (n > 1 ? i / (n - 1) : 0), Y = v => T + (H - T - B) * (hi - v) / (hi - lo);
+    let g = '';
+    for (let v = lo; v <= hi + stp / 2; v += stp) {
+      const y = Y(v).toFixed(1), z = Math.abs(v) < stp / 2;
+      g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" style="stroke:' + (z ? '#c9d1db' : '#eef1f5') + ';stroke-width:1"/>'
+        + '<text x="' + (L - 5) + '" y="' + (+y + 3.5) + '" text-anchor="end" font-size="10" style="fill:var(--sub)">' + esc(nf(z ? 0 : v, dec).replace('-', '−')) + '</text>';
+    }
+    g += '<text x="' + (L - 5) + '" y="10" text-anchor="end" font-size="9" style="fill:var(--sub)">kW</text>';
+    // Zeitachse: 1 h alle 10 min, 6 h jede Stunde, 24 h alle 3 h
+    const every = pw.h === 1 ? 600 : pw.h === 6 ? 3600 : 10800;
+    for (let t = Math.ceil(d.start / every) * every; t <= d.end; t += every) {
+      const i = (t - d.start) / d.step; if (i < 0 || i > n - 1) continue;
+      const x = X(i), anchor = x < L + 14 ? 'start' : x > W - R - 14 ? 'end' : 'middle';
+      g += '<text x="' + x.toFixed(1) + '" y="' + (H - 4) + '" text-anchor="' + anchor + '" font-size="10" style="fill:var(--sub)">' + hm(t) + '</text>';
+    }
+    // Linien (Lücken bleiben offen)
+    vis.forEach(([x, i]) => {
+      let path = '', pen = false;
+      x.v.forEach((v, j) => { if (v === null) { pen = false; return; } path += (pen ? 'L' : 'M') + X(j).toFixed(1) + ' ' + Y(v / 1000).toFixed(1); pen = true; });
+      if (path) g += '<path d="' + path + '" style="fill:none;stroke:' + st[i].c + ';stroke-width:' + (x.kind === 'cons' ? 1.8 : 1.4) + '" stroke-linejoin="round" stroke-linecap="round"' + (st[i].dash ? ' stroke-dasharray="' + st[i].dash + '"' : '') + '/>';
+    });
+    if (k !== null) {
+      g += '<line x1="' + X(k).toFixed(1) + '" x2="' + X(k).toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '" style="stroke:var(--txt);stroke-width:1" stroke-dasharray="3 3"/>';
+      vis.forEach(([x, i]) => { const v = x.v[k]; if (v !== null) g += '<circle cx="' + X(k).toFixed(1) + '" cy="' + Y(v / 1000).toFixed(1) + '" r="3" style="fill:#fff;stroke:' + st[i].c + ';stroke-width:1.5"/>'; });
+    }
+    box.innerHTML = '<svg id="pwSvg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' + g + '</svg>';
+    const svg = $('pwSvg');
+    const pick = e => { const r = svg.getBoundingClientRect(); const x = (e.clientX - r.left) * W / r.width; pw.sel = Math.round((x - L) / (W - L - R) * (n - 1)); pwDraw(); };
+    svg.addEventListener('pointerdown', e => { try { svg.setPointerCapture(e.pointerId); } catch (x) { /* egal */ } pick(e); });
+    svg.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') pick(e); });
+  }
 
   let resizeT = null;
   window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { histDrawn = ''; render(); }, 80); });

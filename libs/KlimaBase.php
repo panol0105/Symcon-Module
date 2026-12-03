@@ -5,6 +5,7 @@ require_once __DIR__ . '/TileFont.php';
 require_once __DIR__ . '/TileCore.php';
 
 require_once __DIR__ . '/KnxAuto.php';
+require_once __DIR__ . '/TimerSwitch.php';
 
 /**
  * KlimaBase: gemeinsame Logik für ein Klima-Innengerät (Intesis/HMS-Gateway über KNX).
@@ -15,6 +16,7 @@ class KlimaBase extends IPSModule
     use KnxAuto;
     use TileFont;
     use TileCore;
+    use TimerSwitch;
 
     // Datenpunkte, die per Gruppenadresse angelegt werden können:
     // Feld => [Name, KNX-DPT-Modul, Dimension (Unter-Typ), schreibend]
@@ -136,6 +138,7 @@ class KlimaBase extends IPSModule
     public function ApplyChanges()
     {
         parent::ApplyChanges();
+        $this->timerSwitchSetup();
         foreach ($this->GetMessageList() as $id => $msgs) {
             foreach ($msgs as $m) {
                 $this->UnregisterMessage($id, $m);
@@ -221,6 +224,9 @@ class KlimaBase extends IPSModule
                 $ids[] = $id;
             }
         }
+        if ($this->timerSwitchID()) {
+            $ids[] = $this->timerSwitchID();      // Gruppe sieht Änderungen der Zeitschaltuhr
+        }
         foreach ($this->diag() as $d) {
             $id = (int)($d['VariableID'] ?? 0);
             if ($this->valid($id)) {
@@ -247,6 +253,9 @@ class KlimaBase extends IPSModule
     public function RequestAction($Ident, $Value)
     {
         if ($this->tileAction((string)$Ident, $Value)) {
+            return;
+        }
+        if ($this->timerSwitchAction((string)$Ident, $Value)) {
             return;
         }
         switch ($Ident) {
@@ -754,6 +763,9 @@ class KlimaBase extends IPSModule
 
     protected function checkTimers(): void
     {
+        if (!$this->timersOn()) {
+            return;                                    // Zeitschaltuhr pausiert
+        }
         $key = date('Y-m-d H:i');
         if ($this->GetBuffer('LastRun') === $key) {
             return;
@@ -846,7 +858,8 @@ class KlimaBase extends IPSModule
             'min'     => $this->ReadPropertyFloat('MinTemp'),
             'max'     => $this->ReadPropertyFloat('MaxTemp'),
             'step'    => $this->ReadPropertyFloat('Step'),
-            'timers'  => json_decode($this->ReadAttributeString('Timers'), true) ?: []
+            'timers'  => json_decode($this->ReadAttributeString('Timers'), true) ?: [],
+            'tact'    => $this->timersOn()
         ]);
     }
 

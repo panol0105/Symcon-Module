@@ -199,6 +199,9 @@ trait FbhPart
     // Zeitschaltuhr: Betriebsart und/oder Sollwert zu festen Zeiten
     protected function fbhCheckTimers(array $timers): void
     {
+        if (!$this->timersOn()) {
+            return;                                    // Zeitschaltuhr pausiert
+        }
         $key = date('Y-m-d H:i');
         if ($this->GetBuffer('FbhLastRun') === $key) {
             return;
@@ -253,7 +256,8 @@ trait FbhPart
             'fmax'   => $this->ReadPropertyFloat('FbhMax'),
             'fstep'  => $this->ReadPropertyFloat('FbhStep'),
             'fnoFeedback' => $this->fbhMissing(),
-            'ftimers' => json_decode($this->ReadAttributeString('FbhTimers'), true) ?: []
+            'ftimers' => json_decode($this->ReadAttributeString('FbhTimers'), true) ?: [],
+            'tact'    => $this->timersOn()
         ];
     }
 

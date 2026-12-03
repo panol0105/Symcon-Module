@@ -5,6 +5,7 @@ require_once __DIR__ . '/../libs/KnxAuto.php';
 require_once __DIR__ . '/../libs/TileFont.php';
 require_once __DIR__ . '/../libs/TileCore.php';
 require_once __DIR__ . '/../libs/FbhPart.php';
+require_once __DIR__ . '/../libs/TimerSwitch.php';
 
 /**
  * Fussbodenheizung: Kachel für die Fußbodenheizung eines Raums (KNX-Raumregler).
@@ -15,6 +16,7 @@ class Fussbodenheizung extends IPSModule
     use TileFont;
     use TileCore;
     use FbhPart;
+    use TimerSwitch;
 
     public function Create()
     {
@@ -32,6 +34,7 @@ class Fussbodenheizung extends IPSModule
     public function ApplyChanges()
     {
         parent::ApplyChanges();
+        $this->timerSwitchSetup();
         foreach ($this->GetMessageList() as $id => $msgs) {
             foreach ($msgs as $m) {
                 $this->UnregisterMessage($id, $m);
@@ -100,6 +103,9 @@ class Fussbodenheizung extends IPSModule
     public function RequestAction($Ident, $Value)
     {
         if ($this->tileAction((string)$Ident, $Value)) {
+            return;
+        }
+        if ($this->timerSwitchAction((string)$Ident, $Value)) {
             return;
         }
         switch ($Ident) {

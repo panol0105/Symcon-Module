@@ -242,6 +242,12 @@ class EnergieDashboard extends IPSModule
             case 'tick':
                 $this->tick();
                 return;
+            case 'pwr':
+                // Leistungs-Diagramm: „Stunden:Versatz“, z. B. „6:0“ = letzte 6 Stunden
+                [$h, $off] = array_pad(explode(':', (string)$Value), 2, '0');
+                $h = in_array((int)$h, [1, 6, 24], true) ? (int)$h : 6;
+                $this->UpdateVisualizationValue($this->tileJson(['pwr' => $this->powerHistory($h, max(0, min(2000, (int)$off)))]));
+                return;
             case 'hist':
                 [$period, $offset] = array_pad(explode(':', (string)$Value), 2, '0');
                 if (!in_array($period, ['day', 'week', 'month', 'year'], true)) {
@@ -550,6 +556,9 @@ class EnergieDashboard extends IPSModule
         // Lastspitze
         $this->peakTick($d['imp'], $live['grid']);
 
+        // Minuten-Mittel der Leistungen (Leistungs-Diagramm)
+        $this->powerTick($live, $s);
+
         // Zustand für die nächste Abrechnung
         $this->SetBuffer('TickState', json_encode(['t' => $now, 'c' => $cnt, 'p' => $live]));
 
@@ -578,6 +587,98 @@ class EnergieDashboard extends IPSModule
             $this->setIfChanged('SelfConsumption', (float)round($k['eig']));
         }
         $this->push();
+    }
+
+    // ---------- Leistungs-Diagramm (ab 4.3) ----------
+
+    // Kurven: [Ident, Schlüssel, Name, Art]
+    private function powerSeries(?array $s = null): array
+    {
+        $s = $s ?? $this->sources();
+        $out = [['P_Cons', 'cons', 'Verbrauch', 'cons']];
+        if ($s['pv']) {
+            $out[] = ['P_PV', 'pv', 'PV', 'pv'];
+        }
+        $out[] = ['P_Grid', 'grid', 'Netz', 'grid'];
+        if ($s['bat']['p']) {
+            $out[] = ['P_Bat', 'bat', 'Speicher', 'bat'];
+        }
+        foreach ($s['loads'] as $r) {
+            $out[] = ['P_' . $r['key'], $r['key'], $r['name'], $r['kind'] ?? 'other'];
+        }
+        return $out;
+    }
+
+    // Leistungen je Abrechnung sammeln, zur vollen Minute den Mittelwert schreiben (wird archiviert)
+    private function powerTick(array $live, array $s): void
+    {
+        $m = intdiv(time(), 60);
+        $acc = json_decode($this->GetBuffer('PwrAcc') ?: 'null', true);
+        if (is_array($acc) && $acc['m'] !== $m) {
+            foreach ($acc['v'] as $ident => [$sum, $n]) {
+                if ($n > 0 && @$this->GetIDForIdent($ident)) {
+                    $this->SetValue($ident, round($sum / $n));
+                }
+            }
+            $acc = null;
+        }
+        if (!is_array($acc)) {
+            $acc = ['m' => $m, 'v' => []];
+        }
+        $vals = ['P_Cons' => $live['cons'], 'P_Grid' => $live['grid']];
+        if ($s['pv']) {
+            $vals['P_PV'] = $live['pv'];
+        }
+        if ($s['bat']['p']) {
+            $vals['P_Bat'] = $live['bat'];
+        }
+        foreach ($s['loads'] as $r) {
+            $vals['P_' . $r['key']] = $live['loads'][$r['key']] ?? null;
+        }
+        foreach ($vals as $k => $v) {
+            if ($v !== null) {
+                $acc['v'][$k] = [($acc['v'][$k][0] ?? 0.0) + (float)$v, ($acc['v'][$k][1] ?? 0) + 1];
+            }
+        }
+        $this->SetBuffer('PwrAcc', json_encode($acc));
+    }
+
+    // Verlauf der Leistungen aus dem Archiv: 1 h in Minuten, 6 h in 5 Minuten, 24 h in 15 Minuten (Mittelwerte, W)
+    private function powerHistory(int $h, int $off): array
+    {
+        $len = $h * 3600;
+        $step = $h === 1 ? 60 : ($h === 6 ? 300 : 900);
+        $level = $h === 1 ? 6 : 5;                            // Archiv: 1-Minuten- bzw. 5-Minuten-Mittel
+        $end = time() - $off * $len;
+        $start = intdiv($end - $len, $step) * $step;
+        $n = (int)ceil(($end - $start) / $step);
+        $ac = $this->archiveID();
+        $series = [];
+        $any = false;
+        foreach ($this->powerSeries() as [$ident, $k, $name, $kind]) {
+            $vals = array_fill(0, $n, null);
+            $id = (int)@$this->GetIDForIdent($ident);
+            if ($ac > 0 && $id > 0) {
+                $sum = array_fill(0, $n, 0.0);
+                $cnt = array_fill(0, $n, 0);
+                foreach (@AC_GetAggregatedValues($ac, $id, $level, $start, $end, 0) ?: [] as $r) {
+                    $i = intdiv((int)$r['TimeStamp'] - $start, $step);
+                    if ($i >= 0 && $i < $n) {
+                        $sum[$i] += (float)$r['Avg'];
+                        $cnt[$i]++;
+                    }
+                }
+                for ($i = 0; $i < $n; $i++) {
+                    if ($cnt[$i] > 0) {
+                        $vals[$i] = (int)round($sum[$i] / $cnt[$i]);
+                        $any = true;
+                    }
+                }
+            }
+            $series[] = ['k' => $k, 'name' => $name, 'kind' => $kind, 'v' => $vals];
+        }
+        return ['key' => $h . ':' . $off, 'h' => $h, 'start' => $start, 'end' => $end, 'step' => $step, 'n' => $n,
+                'series' => $series, 'any' => $any, 'archive' => $ac > 0];
     }
 
     // Tagessummen (Wechsel um Mitternacht)
@@ -838,17 +939,23 @@ class EnergieDashboard extends IPSModule
             $this->RegisterVariableFloat($ident, $name, '~Electricity', $pos);
             $ids[] = $this->GetIDForIdent($ident);
         }
+        // Minuten-Mittel der Leistungen für das Leistungs-Diagramm (Archiv, normale Aggregation)
+        $pids = [];
+        foreach ($this->powerSeries($s) as $i => [$ident, $k, $name]) {
+            $this->RegisterVariableFloat($ident, 'Ø Leistung ' . $name . ' (1 min)', 'EDB.Watt', 50 + $i);
+            $pids[] = $this->GetIDForIdent($ident);
+        }
         // Zähler im Archiv als „Zähler“ speichern, damit Tag/Woche/Monat/Jahr die Differenzen liefern
         $ac = $this->archiveID();
         if ($ac > 0 && $this->ReadPropertyBoolean('Archive')) {
             $changed = false;
-            foreach ($ids as $id) {
+            foreach (array_fill_keys($ids, 1) + array_fill_keys($pids, 0) as $id => $type) {
                 if (!AC_GetLoggingStatus($ac, $id)) {
                     AC_SetLoggingStatus($ac, $id, true);
                     $changed = true;
                 }
-                if (AC_GetAggregationType($ac, $id) !== 1) {
-                    AC_SetAggregationType($ac, $id, 1);
+                if (AC_GetAggregationType($ac, $id) !== $type) {
+                    AC_SetAggregationType($ac, $id, $type);
                     $changed = true;
                 }
             }

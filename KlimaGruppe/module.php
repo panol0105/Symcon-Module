@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../libs/TileFont.php';
 require_once __DIR__ . '/../libs/TileCore.php';
+require_once __DIR__ . '/../libs/TimerSwitch.php';
 
 /**
  * KlimaGruppe: fasst mehrere KlimaKachel-Instanzen (Innengeräte eines Raums)
@@ -13,6 +14,7 @@ class KlimaGruppe extends IPSModule
 {
     use TileFont;
     use TileCore;
+    use TimerSwitch;
 
     private const KK_GUID = '{B3F6A912-4D7E-4C58-9A21-6E0D8C3F5B74}';
     private const FORWARD = ['power', 'setpoint', 'mode', 'fan', 'vane', 'swing', 'filterReset', 'errReset'];
@@ -36,6 +38,7 @@ class KlimaGruppe extends IPSModule
     public function ApplyChanges()
     {
         parent::ApplyChanges();
+        $this->timerSwitchSetup();
         $this->registerVars(true);
         $this->SetTimerInterval('Clock', 20000);
         $this->SetTimerInterval('AutoSync', 0);
@@ -80,6 +83,9 @@ class KlimaGruppe extends IPSModule
     public function RequestAction($Ident, $Value)
     {
         if ($this->tileAction((string)$Ident, $Value)) {
+            return;
+        }
+        if ($this->timerSwitchAction((string)$Ident, $Value)) {
             return;
         }
         switch ($Ident) {
@@ -289,6 +295,9 @@ class KlimaGruppe extends IPSModule
 
     private function checkTimers(): void
     {
+        if (!$this->timersOn()) {
+            return;                                    // Zeitschaltuhr pausiert
+        }
         $key = date('Y-m-d H:i');
         if ($this->GetBuffer('LastRun') === $key) {
             return;
@@ -488,8 +497,20 @@ class KlimaGruppe extends IPSModule
             'max'     => $maxs ? min($maxs) : 30,
             'step'    => $steps ? max($steps) : 1,
             'autoSync' => $this->ReadPropertyBoolean('AutoSync'),
-            'timers'  => json_decode($this->ReadAttributeString('Timers'), true) ?: []
+            'timers'  => json_decode($this->ReadAttributeString('Timers'), true) ?: [],
+            'tact'    => $this->timersOn(),
+            // „teilweise aktiv“: mindestens ein Gerät der Gruppe steht anders als die Gruppe
+            'tpart'   => (bool)array_filter($st, fn ($x) => isset($x['tact']) && (bool)$x['tact'] !== $this->timersOn())
         ]);
+    }
+
+
+    // Zeitschaltuhr der Gruppe schaltet die Zeitschaltuhren aller Geräte der Gruppe mit
+    protected function timerSwitchChanged(bool $on): void
+    {
+        foreach ($this->units() as $u) {
+            $this->send($u['id'], 'TimerActive', $on);
+        }
     }
 
 }

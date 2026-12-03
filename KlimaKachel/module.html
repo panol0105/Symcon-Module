@@ -12,6 +12,19 @@
   .pw.on { background:var(--mc); color:#fff; }
   .lk.locked { background:var(--errbg); color:var(--err); }
   .chips { width:100%; display:flex; gap:6px; flex-wrap:wrap; }
+  /* Zeitschaltuhr (ab 4.3): Chip mit nächster Schaltzeit, Schalter im Fenster */
+  .chip.tm { background:#e8effd; color:#2563eb; cursor:pointer; }
+  .chip.tmoff { background:var(--cell); color:var(--sub); cursor:pointer; }
+  .chip.tm svg, .chip.tmoff svg { width:13px; height:13px; fill:none; stroke:currentColor; stroke-width:1.6; vertical-align:-2px; margin-right:5px; }
+  #tbtn.tmon { background:#e8effd; color:#2563eb; }
+  .tsw { display:flex; align-items:center; justify-content:space-between; gap:12px; background:var(--cell); border-radius:12px; padding:10px 12px; margin:4px 0 12px; }
+  .tsw b { display:block; font-weight:500; font-size:14px; }
+  .tsw small { display:block; font-size:12px; color:var(--sub); margin-top:1px; }
+  .tswb { flex:none; width:46px; height:28px; border:none; border-radius:14px; background:#cfd6df; position:relative; cursor:pointer; padding:0; transition:background .15s; }
+  .tswb::after { content:''; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.2); transition:left .15s; }
+  .tswb.on { background:#1a9a46; }
+  .tswb.on::after { left:21px; }
+  #tlist.paused { opacity:.45; }
   .chip { border:none; border-radius:999px; padding:4px 12px; font-size:13px; font-weight:400; background:var(--cell); color:var(--sub); }
   .chip.ok { background:var(--okbg); color:var(--ok); }
   .chip.ok::before { content:'\25CF\00a0'; font-size:9px; vertical-align:2px; }
@@ -235,6 +248,7 @@
 <div class="pop" id="pop">
   <div class="box">
     <h3>Zeitschaltuhr</h3>
+    <div class="tsw"><div><b>Zeitschaltuhr aktiv</b><small id="tswInfo"></small></div><button class="tswb" id="tswBtn" role="switch" aria-checked="true" aria-label="Zeitschaltuhr aktiv"></button></div>
     <div id="tlist"></div>
     <div class="rowx" style="justify-content:space-between">
       <button class="act-btn ghost" id="tadd">+ Schaltzeit</button>
@@ -276,6 +290,70 @@
   const $ = id => document.getElementById(id);
   const esc = x => String(x).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
   const fmt = v => v === null || v === undefined ? '--' : Number(v).toFixed(1).replace('.', ',');
+  // ---------- Zeitschaltuhr: nächste Schaltzeit und Ein/Aus (ab 4.3) ----------
+  const WD = ['', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+  const CLOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+  const tnum = v => Number(v).toLocaleString('de-DE', { maximumFractionDigits: 1 });
+  const timerList = () => (s && s.timers) || [];
+  function timerLabel(t) {
+    const p = [];
+    if (t.action === 'off') p.push('Aus');
+    else { let x = 'Ein'; if (t.temp) x += ' ' + tnum(t.temp) + ' °C'; else if (t.mode && MODES[t.mode]) x += ' ' + MODES[t.mode][1]; p.push(x); }
+    try { if (t.fmode && FMODES[t.fmode]) p.push('FBH ' + FMODES[t.fmode][1]); } catch (e) { /* Kachel ohne Fußbodenheizung */ }
+    return p.join(' · ');
+  }
+  // nächste abgehakte Schaltzeit ab jetzt (bis 7 Tage voraus); d = Tage ab heute, day = 1 (Mo) … 7 (So)
+  function nextTimer() {
+    const list = timerList().filter(t => t && t.enabled && /^\d\d:\d\d$/.test(t.time || '') && (t.days || []).length);
+    if (!list.length) return null;
+    const now = new Date(), cur = now.getHours() * 60 + now.getMinutes();
+    for (let d = 0; d <= 7; d++) {
+      const day = ((now.getDay() + 6 + d) % 7) + 1;
+      let best = null;
+      list.forEach(t => {
+        const mm = Number(t.time.slice(0, 2)) * 60 + Number(t.time.slice(3, 5));
+        if (!t.days.map(Number).includes(day) || (d === 0 && mm <= cur)) return;
+        if (!best || mm < best.mm) best = { t, mm };
+      });
+      if (best) return { t: best.t, d, day };
+    }
+    return null;
+  }
+  const timerText = n => (n.d === 0 ? '' : WD[n.day] + ' ') + n.t.time + ' · ' + timerLabel(n.t);
+  // Chip „06:00 · Ein 21 °C“ bzw. grau „Zeitschaltuhr aus“; Antippen öffnet die Schaltzeiten
+  function timerChip(c) {
+    if (!timerList().some(t => t && t.enabled)) return;
+    const off = s.tact === false, n = off ? null : nextTimer();
+    if (!off && !n) return;
+    const b = document.createElement('button');
+    b.className = 'chip ' + (off ? 'tmoff' : 'tm');
+    b.innerHTML = CLOCK + esc(off ? 'Zeitschaltuhr aus' : timerText(n));
+    b.onclick = () => $('tbtn').onclick();
+    c.appendChild(b);
+  }
+  // Uhr-Symbol und Schalter im Schaltzeiten-Fenster
+  function drawTsw() {
+    const on = s.tact !== false, n = on ? nextTimer() : null;
+    $('tbtn').classList.toggle('tmon', on && !!n);
+    const sw = $('tswBtn');
+    sw.classList.toggle('on', on);
+    sw.setAttribute('aria-checked', on ? 'true' : 'false');
+    $('tswInfo').textContent = !on ? 'Alle Schaltzeiten pausiert – nichts wird automatisch geschaltet'
+      : s.tpart ? 'Teilweise aktiv – einzelne Geräte der Gruppe sind pausiert'
+      : n ? 'Nächste: ' + timerText(n) : 'Keine aktive Schaltzeit';
+    $('tlist').classList.toggle('paused', !on);
+  }
+  // wirkt sofort beim Umlegen (unabhängig von „Speichern“)
+  $('tswBtn').onclick = () => {
+    const v = s.tact === false;
+    s.tact = v; s.tpart = false;
+    try { real.tact = v; real.tpart = false; } catch (e) { /* noch kein Zustand */ }
+    drawTsw(); render();
+    requestAction('timerActive', v);
+  };
+  // jede Minute: nächste Schaltzeit weiterzählen
+  setInterval(() => { if (s && timerList().length) render(); }, 60000);
+
 
   const pt = a => { const r = a * Math.PI / 180; return [CX + R * Math.cos(r), CY + R * Math.sin(r)]; };
   const arc = (a1, a2) => {
@@ -386,6 +464,8 @@
       if (fn) b.onclick = fn;
       c.appendChild(b);
     };
+    timerChip(c);
+    drawTsw();
     if (s.comm) add('⚠ Keine Verbindung', 'err', openInfo);
     if (s.err) add('⚠ ' + s.errText, 'err', openInfo);
     if (s.filter) add('Filter reinigen', 'warn', openInfo);
@@ -484,6 +564,7 @@
   $('tbtn').onclick = () => {
     edit = JSON.parse(JSON.stringify(s.timers || []));
     renderTimers();
+    drawTsw();
     $('pop').classList.add('show');
   };
   $('tcancel').onclick = () => $('pop').classList.remove('show');
