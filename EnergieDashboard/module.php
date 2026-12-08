@@ -109,6 +109,8 @@ class EnergieDashboard extends IPSModule
             $this->RegisterMessage($id, VM_UPDATE);
         }
         $this->SetBuffer('TickState', '');
+        $this->SetBuffer('Sync', '');
+        $this->SetBuffer('Debt', '');
         $this->SetBuffer('Hist', '');
         $this->SetTimerInterval('Tick', self::TICK * 1000);
         $src = $this->sources();
@@ -218,6 +220,10 @@ class EnergieDashboard extends IPSModule
             ],
             'actions'  => [
                 ['type' => 'Button', 'caption' => 'Status der KNX-Adressen abfragen', 'onClick' => 'EDB_RequestStatus($id);'],
+                ['type' => 'Button', 'caption' => 'Verbrauch neu berechnen', 'onClick' => 'EDB_RecalcConsumption($id);',
+                 'confirm' => 'Der Zähler „Verbrauch gesamt“ und sein Archiv werden aus Netzbezug, Einspeisung, PV und Speicher neu berechnet. Fortfahren?'],
+                ['type' => 'Label', 'caption' => 'Verbrauch neu berechnen: korrigiert Werte, die vor Version 4.3.1 zu hoch gezählt wurden (auch Tag/Woche/Monat/Jahr).'],
+                ...$this->batteryHint(),
                 ['type' => 'Label', 'caption' => 'Für Automationen: Variablen „PV-Überschuss“, „Verbrauch“, „Netz“ und bei Gewerbe „Lastspitze droht“.']
             ]
         ]);
@@ -272,6 +278,107 @@ class EnergieDashboard extends IPSModule
     }
 
     // KNX-Status aller Adressen abfragen (EDB_RequestStatus)
+    // ---------- Verbrauch neu berechnen (Korrektur für Werte vor 4.3.1) ----------
+
+    public function RecalcConsumption(): void
+    {
+        $res = $this->recalc();
+        echo $res['msg'];
+    }
+
+    private function recalc(): array
+    {
+        $ac = $this->archiveID();
+        $cid = (int)@$this->GetIDForIdent('E_Consumption');
+        if ($ac === 0 || !$cid || !AC_GetLoggingStatus($ac, $cid)) {
+            return ['ok' => false, 'msg' => 'Abbruch: „Verbrauch gesamt“ wird nicht archiviert. Bitte „Energiezähler im Archiv speichern“ aktivieren.'];
+        }
+        // Bilanz-Zähler: Vorzeichen in der Verbrauchsformel
+        $parts = ['E_Import' => 1, 'E_Export' => -1, 'E_PV' => 1, 'E_BatOut' => 1, 'E_BatIn' => -1];
+        $series = [];
+        foreach ($parts as $ident => $sign) {
+            $id = (int)@$this->GetIDForIdent($ident);
+            if ($id && AC_GetLoggingStatus($ac, $id)) {
+                $series[$ident] = ['sign' => $sign, 'rows' => self::loggedAll($ac, $id), 'i' => 0, 'v' => 0.0];
+            }
+        }
+        $cons = self::loggedAll($ac, $cid);
+        if (!$cons || !isset($series['E_Import'])) {
+            return ['ok' => false, 'msg' => 'Abbruch: Im Archiv fehlen Werte für „Verbrauch gesamt“ oder „Netzbezug“.'];
+        }
+        $old = (float)$this->GetValue('E_Consumption');
+        $calc = function (int $ts) use (&$series): float {
+            $sum = 0.0;
+            foreach ($series as &$x) {
+                while ($x['i'] < count($x['rows']) && $x['rows'][$x['i']][0] <= $ts) {
+                    $x['v'] = $x['rows'][$x['i']][1];
+                    $x['i']++;
+                }
+                $sum += $x['sign'] * $x['v'];
+            }
+            return $sum;
+        };
+        // Startwert bleibt erhalten (Abweichung beim ersten Eintrag ist noch winzig)
+        $offset = $cons[0][1] - $calc($cons[0][0]);
+        $new = [];
+        $max = 0.0;
+        foreach ($cons as [$ts, $v]) {
+            $max = max($max, $calc($ts) + $offset, $new ? 0.0 : $v);
+            $new[] = ['TimeStamp' => $ts, 'Value' => round($max, 4)];
+        }
+        $last = $max;
+        if ($last > $old - 0.005) {
+            return ['ok' => false, 'msg' => sprintf('Keine Korrektur nötig: berechnet %.2f kWh, gezählt %.2f kWh.', $last, $old)];
+        }
+        AC_DeleteVariableData($ac, $cid, 0, 0);
+        AC_AddLoggedValues($ac, $cid, $new);
+        $this->SetValue('E_Consumption', round($last, 4));
+        AC_ReAggregateVariable($ac, $cid);
+        // heutige Tagessumme ebenfalls aus der Bilanz
+        $day = $this->day();
+        $v = $day['v'];
+        if ($v) {
+            $day['v']['cons'] = max(0.0, ($v['imp'] ?? 0) - ($v['exp'] ?? 0) + ($v['pv'] ?? 0) + ($v['out'] ?? 0) - ($v['in'] ?? 0));
+            $this->SetBuffer('Day', json_encode($day));
+            $this->WriteAttributeString('Day', json_encode($day));
+        }
+        $this->SetBuffer('Hist', '');
+        $this->UpdateVisualizationValue($this->buildState());
+        $msg = sprintf('Verbrauch neu berechnet: %.2f kWh statt %.2f kWh (%.2f kWh weniger). Der Verlauf wird im Hintergrund neu aufgebaut.', $last, $old, $old - $last);
+        $this->SendDebug('Neu berechnet', $msg, 0);
+        return ['ok' => true, 'msg' => $msg, 'old' => $old, 'new' => $last];
+    }
+
+    // alle Archivwerte einer Variable, aufsteigend [[ts, wert], ...] (in Blöcken, das Archiv liefert höchstens 10.000)
+    private static function loggedAll(int $ac, int $id): array
+    {
+        $out = [];
+        $to = time();
+        for ($guard = 0; $guard < 500; $guard++) {
+            $rows = @AC_GetLoggedValues($ac, $id, 0, $to, 10000) ?: [];
+            foreach ($rows as $r) {
+                $out[] = [(int)$r['TimeStamp'], (float)$r['Value']];
+            }
+            if (count($rows) < 10000) {
+                break;
+            }
+            $to = (int)end($rows)['TimeStamp'] - 1;
+        }
+        usort($out, fn($a, $b) => $a[0] <=> $b[0]);
+        return $out;
+    }
+
+    // Hinweis im Konfigurationsformular, wenn der Speicher nur lädt und nie entlädt
+    private function batteryHint(): array
+    {
+        $in = @$this->GetIDForIdent('E_BatIn') ? (float)$this->GetValue('E_BatIn') : 0.0;
+        $out = @$this->GetIDForIdent('E_BatOut') ? (float)$this->GetValue('E_BatOut') : 0.0;
+        if ($in < 5 || $out > $in * 0.05) {
+            return [];
+        }
+        return [['type' => 'Label', 'caption' => sprintf('Hinweis Speicher: bisher %.2f kWh geladen, aber %.2f kWh entladen. Wenn der Speicher abends entlädt, stimmt das Vorzeichen oder die Leistungs-Variable nicht (Batteriespeicher → Vorzeichen der Leistung).', $in, $out)]];
+    }
+
     public function RequestStatus(): int
     {
         $n = 0;
@@ -495,6 +602,42 @@ class EnergieDashboard extends IPSModule
         return ($d < 0 || $d > $max) ? 0.0 : $d;
     }
 
+    /**
+     * Energie eines Zeitschritts aus Leistung und Zähler:
+     * - nur Zähler oder nur Leistung: diese Quelle
+     * - beides: Leistung × Zeit für einen gleichmäßigen Verlauf; springt der Zähler (KNX 13.013 zählt in ganzen kWh),
+     *   wird die Differenz seit dem letzten Sprung ausgeglichen. So stimmen die Summen genau wie der Zähler.
+     */
+    private function blend(string $k, ?float $c, ?float $p, array &$sync): float
+    {
+        if ($c === null) {
+            unset($sync[$k]);
+            return $p ?? 0.0;
+        }
+        if ($p === null) {
+            unset($sync[$k]);
+            return $c;
+        }
+        $st = $sync[$k] ?? ['p' => 0.0, 'ok' => false, 't' => time()];
+        $st['p'] += $p;
+        $out = $p;
+        if ($c > 0) {
+            if ($st['ok']) {
+                $out = $p + ($c - $st['p']);        // seit dem letzten Sprung genau so viel wie der Zähler
+            }
+            $st = ['p' => 0.0, 'ok' => true, 't' => time()];  // erster Sprung nach dem Start: nur Bezugspunkt
+        } elseif (time() - $st['t'] > 7200) {
+            $st = ['p' => 0.0, 'ok' => false, 't' => time()]; // Zähler steht seit 2 h: nicht mehr abgleichen
+        }
+        $sync[$k] = $st;
+        return $out;
+    }
+
+    private static function dbgW(?float $w): string
+    {
+        return $w === null ? '–' : (string)round($w);
+    }
+
     private function tick(): void
     {
         $now = microtime(true);
@@ -515,17 +658,15 @@ class EnergieDashboard extends IPSModule
             $dt = max(0.0, min(900.0, $now - (float)$last['t']));
             $h = $dt / 3600;
             $lp = is_array($last['p']) ? $last['p'] : null;     // Leistungen der letzten Abrechnung (W)
-            // Netz
-            $gi = self::grow($cnt['imp'], $last['c']['imp'] ?? null, $dt);
-            $ge = self::grow($cnt['exp'], $last['c']['exp'] ?? null, $dt);
+            $sync = json_decode($this->GetBuffer('Sync') ?: '{}', true) ?: [];
+            // Netz: Leistung × Zeit (gleichmäßig), Zähler gleicht an seinen Sprüngen genau ab
             $gp = $lp['grid'] ?? null;
-            $d['imp'] = $gi ?? ($gp !== null && $gp > 0 ? $gp * $h / 1000 : 0.0);
-            $d['exp'] = $ge ?? ($gp !== null && $gp < 0 ? -$gp * $h / 1000 : 0.0);
+            $d['imp'] = $this->blend('imp', self::grow($cnt['imp'], $last['c']['imp'] ?? null, $dt), $gp === null ? null : max(0.0, $gp) * $h / 1000, $sync);
+            $d['exp'] = $this->blend('exp', self::grow($cnt['exp'], $last['c']['exp'] ?? null, $dt), $gp === null ? null : max(0.0, -$gp) * $h / 1000, $sync);
             // PV je Wechselrichter
             foreach ($s['pv'] as $r) {
-                $e = self::grow($cnt[$r['key']], $last['c'][$r['key']] ?? null, $dt);
                 $w = $lp['pvs'][$r['key']] ?? null;
-                $d['pv'] += $e ?? ($w !== null ? $w * $h / 1000 : 0.0);
+                $d['pv'] += $this->blend($r['key'], self::grow($cnt[$r['key']], $last['c'][$r['key']] ?? null, $dt), $w === null ? null : $w * $h / 1000, $sync);
             }
             // Speicher (aus Leistung)
             $bp = $lp['bat'] ?? null;
@@ -534,12 +675,24 @@ class EnergieDashboard extends IPSModule
                 $d['out'] = $bp < 0 ? -$bp * $h / 1000 : 0.0;
             }
             foreach ($s['loads'] as $r) {
-                $e = self::grow($cnt[$r['key']], $last['c'][$r['key']] ?? null, $dt);
                 $w = $lp['loads'][$r['key']] ?? null;
-                $d[$r['key']] = $e ?? ($w !== null ? $w * $h / 1000 : 0.0);
+                $d[$r['key']] = $this->blend($r['key'], self::grow($cnt[$r['key']], $last['c'][$r['key']] ?? null, $dt), $w === null ? null : $w * $h / 1000, $sync);
             }
+            $this->SetBuffer('Sync', json_encode($sync));
         }
-        $d['cons'] = max(0.0, $d['imp'] - $d['exp'] + $d['pv'] + $d['out'] - $d['in']);
+        // Verbrauch aus der Bilanz. Negative Reste (z. B. Zählersprung bei Einspeisung) werden nicht verworfen,
+        // sondern mit den folgenden Abrechnungen verrechnet – sonst wird der Verbrauch zu hoch.
+        $d['cons'] = $d['imp'] - $d['exp'] + $d['pv'] + $d['out'] - $d['in'];
+        $debt = json_decode($this->GetBuffer('Debt') ?: '{}', true) ?: [];
+        foreach ($d as $k => $v) {
+            $v += (float)($debt[$k] ?? 0.0);
+            $d[$k] = max(0.0, $v);
+            $debt[$k] = max(-50.0, min(0.0, $v));            // Begrenzung, falls ein Vorzeichen falsch eingestellt ist
+        }
+        $this->SetBuffer('Debt', json_encode(array_filter($debt)));
+        $this->SendDebug('Bilanz', sprintf('Leistung: Netz %s W, PV %s W, Speicher %s W -> Verbrauch %s W | Abrechnung (Wh): Bezug %.1f, Einspeisung %.1f, PV %.1f, Laden %.1f, Entladen %.1f -> Verbrauch %.1f',
+            self::dbgW($live['grid']), self::dbgW($live['pv']), self::dbgW($live['bat']), self::dbgW($live['cons']),
+            $d['imp'] * 1000, $d['exp'] * 1000, $d['pv'] * 1000, $d['in'] * 1000, $d['out'] * 1000, $d['cons'] * 1000), 0);
 
         // offene Summen (bis zum nächsten Schreiben der Zähler) und Tagessummen
         $acc = json_decode($this->GetBuffer('Acc') ?: '{}', true) ?: [];

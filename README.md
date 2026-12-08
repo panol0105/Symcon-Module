@@ -64,6 +64,14 @@ Module für IP-Symcon ab Version 7.1 (Kachel-Visualisierung mit HTML-SDK, entwic
 - **Bedienung:** Ein Tipp auf die Legende blendet eine Kurve aus und wieder ein. Antippen oder Ziehen im Diagramm zeigt alle Werte zu dieser Uhrzeit.
 - **Daten:** Das Modul legt dafür die Variablen „Ø Leistung … (1 min)“ an (auch je Verbraucher), schreibt jede Minute den Mittelwert und speichert sie im Archiv (ca. 0,5 MB je Kurve und Jahr). Der Verlauf beginnt mit dem Update auf 4.3.
 
+**Verbrauchsberechnung (korrigiert in 4.3.1):** Verbrauch = Netzbezug − Einspeisung + PV + Entladen − Laden.
+- **Fehler bis 4.3:** Grobe Zähler (z. B. KNX DPT 13.013 in ganzen kWh) springen nur alle paar Minuten. Wurde in einem Abschnitt eingespeist, ergab die Bilanz kurz einen negativen Wert, der auf null gesetzt und verworfen wurde. Der Verbrauch war dadurch zu hoch (Beispiel: 3 kWh statt 1 kWh).
+- **Jetzt:** Ist zur gleichen Größe eine Leistung eingetragen, verteilt die Leistung die Energie gleichmäßig und der Zähler gleicht bei jedem Sprung genau ab. Negative Reste werden mit den folgenden Abschnitten verrechnet statt verworfen.
+- **Ohne Leistung:** Gibt es zu einem groben Zähler keine Leistung, stimmt die Summe erst nach dem Abgleich; kurz nach einem Zählersprung kann der Verbrauch für einige Minuten zu hoch oder zu niedrig stehen.
+- **Alte Werte korrigieren (ab 4.3.2):** Die Taste „Verbrauch neu berechnen“ unten in der Instanz rechnet „Verbrauch gesamt“ und dessen Archiv aus Netzbezug, Einspeisung, PV und Speicher neu. Danach stimmen auch Tag/Woche/Monat/Jahr. Die Taste ändert nur etwas, wenn der gezählte Verbrauch zu hoch ist; ein zweiter Druck ändert nichts.
+- **Speicher-Hinweis:** Wurde schon über 5 kWh geladen, aber (fast) nie entladen, steht unten in der Instanz ein Hinweis. Dann bitte Vorzeichen und Leistungs-Variable prüfen, bevor „Verbrauch neu berechnen“ gedrückt wird.
+- **Prüfen:** In der Instanz unter „Debug“ zeigt der Eintrag „Bilanz“ alle 10 Sekunden die Leistungen und die abgerechneten Wh je Größe.
+
 Die Kachel wird höchstens alle 2 Sekunden aktualisiert; der Wert ist in der Instanz einstellbar.
 
 ## Leistung und Zuverlässigkeit (ab Version 4.0, alle Module)
