@@ -29,7 +29,11 @@ class Bewegungsmelder extends IPSModule
         return [
             'motion' => ['GA_Motion', 'MotionID', 'Bewegung', false, 1, 1],     // DPT 1.001
             'lux'    => ['GA_Lux', 'LuxID', 'Helligkeit', false, 9, 4],          // DPT 9.004 Lux
-            'lock'   => ['GA_Lock', '', 'Sperre', true, 1, 1]                   // DPT 1.001 Sperrobjekt des Melders
+            'lock'   => ['GA_Lock', '', 'Sperre', true, 1, 1],                  // DPT 1.001 Sperrobjekt des Melders
+            'after'  => ['GA_After', '', 'Nachlaufzeit', true, 7, 5],           // DPT 7.005 Sekunden, Nachlaufzeit im Melder
+            'limit'  => ['GA_Limit', '', 'Helligkeitsschwelle', true, 9, 4],    // DPT 9.004 Lux, Einschaltschwelle im Melder
+            // DPT 1.001 Taster „Licht ein/aus“ des Raums. Nur mithören; als „schreibend“ geführt, damit die Adresse nie abgefragt wird
+            'hand'   => ['GA_Hand', '', 'Handbedienung', true, 1, 1]
         ];
     }
 
@@ -44,11 +48,20 @@ class Bewegungsmelder extends IPSModule
         $this->RegisterPropertyInteger('KnxGateway', 0);
         $this->RegisterPropertyInteger('LuxThreshold', 30);
         $this->RegisterPropertyBoolean('PulseOnly', false);
+        $this->RegisterPropertyBoolean('HandLock', false);   // Schalten von Hand sperrt den Melder, „Aus“ gibt ihn frei
+        $this->RegisterPropertyInteger('HandRelease', 30);   // Freigabe nach Minuten ohne Bewegung, 0 = nie
+        $this->RegisterPropertyBoolean('HandBlind', false);  // Melder meldet während der Sperre keine Bewegung
+        $this->RegisterPropertyString('HandLamps', '[]');    // nur diese Lampen beachten [{Key}], leer = alle des Raums
         $this->RegisterAttributeString('KnxHash', '');
         $this->RegisterAttributeString('Rules', json_encode(self::defaultRules()));
         $this->RegisterAttributeString('Active', '');        // was der Melder gerade eingeschaltet hat
         $this->RegisterAttributeInteger('LockUntil', 0);     // 0 = frei, -1 = dauerhaft gesperrt, sonst Zeitpunkt
         $this->RegisterAttributeInteger('LastMotion', 0);
+        $this->RegisterAttributeString('LockBy', '');        // '' = in der Kachel gesperrt, 'hand' = durch Schalten von Hand
+        $this->RegisterAttributeInteger('LockAt', 0);
+        $this->RegisterAttributeInteger('Seen', 0);          // zuletzt bekannte Anwesenheit
+        $this->RegisterAttributeString('HandMin', '');       // in der Kachel eingestellte Freigabezeit {v, p}
+        $this->RegisterAttributeString('LuxMax', '');        // in der Kachel eingestellte Schwelle {v, p}; p = Wert der Instanz beim Einstellen
         $this->RegisterTimer('Clock', 0, 'IPS_RequestAction($_IPS["TARGET"], "check", 0);');
         $this->RegisterTimer('Off', 0, 'IPS_RequestAction($_IPS["TARGET"], "off", 0);');
         if (!IPS_VariableProfileExists('BWM.Lock')) {
@@ -100,6 +113,12 @@ class Bewegungsmelder extends IPSModule
         }
         if ($Message == VM_UPDATE) {
             foreach ($this->listItems() as $it) {
+                if ($this->listVid($it, 'hand') === $SenderID) {
+                    $this->onHand((bool)$Data[0]);
+                    return;
+                }
+            }
+            foreach ($this->listItems() as $it) {
                 if ($this->listVid($it, 'motion') === $SenderID) {
                     $this->onMotion((bool)$Data[0]);
                     return;
@@ -137,10 +156,23 @@ class Bewegungsmelder extends IPSModule
                     ['caption' => 'GA Helligkeit (9.004, optional)', 'name' => 'GA_Lux', 'width' => '190px', 'add' => '', 'edit' => ['type' => 'ValidationTextBox']],
                     ['caption' => 'oder Variable', 'name' => 'LuxID', 'width' => '170px', 'add' => 0, 'edit' => ['type' => 'SelectVariable']],
                     ['caption' => 'GA Sperre am Melder (optional)', 'name' => 'GA_Lock', 'width' => '190px', 'add' => '', 'edit' => ['type' => 'ValidationTextBox']],
-                    ['caption' => 'Sperre: 0 = gesperrt', 'name' => 'LockInvert', 'width' => 'auto', 'add' => false, 'edit' => ['type' => 'CheckBox']]
+                    ['caption' => 'Sperre: 0 = gesperrt', 'name' => 'LockInvert', 'width' => '150px', 'add' => false, 'edit' => ['type' => 'CheckBox']],
+                    ['caption' => 'GA Nachlaufzeit am Melder (7.005, optional)', 'name' => 'GA_After', 'width' => '270px', 'add' => '', 'edit' => ['type' => 'ValidationTextBox']],
+                    ['caption' => 'GA Taster Licht ein/aus (1.001, optional)', 'name' => 'GA_Hand', 'width' => '250px', 'add' => '', 'edit' => ['type' => 'ValidationTextBox']],
+                    ['caption' => 'GA Schwelle am Melder (9.004, optional)', 'name' => 'GA_Limit', 'width' => 'auto', 'add' => '', 'edit' => ['type' => 'ValidationTextBox']]
                  ]],
                 ['type' => 'NumberSpinner', 'name' => 'LuxThreshold', 'caption' => '„Nur wenn es dunkel ist“ bedeutet: Helligkeit höchstens', 'suffix' => 'Lux', 'minimum' => 0, 'maximum' => 2000],
+                ['type' => 'Label', 'caption' => $this->luxInfo()],
                 ['type' => 'CheckBox', 'name' => 'PulseOnly', 'caption' => 'Melder sendet nur „Bewegung = 1“ (kein 0): Nachlaufzeit ab der letzten Meldung'],
+                ['type' => 'ExpansionPanel', 'caption' => 'Schalten von Hand', 'items' => [
+                    ['type' => 'CheckBox', 'name' => 'HandLock', 'caption' => 'Licht von Hand einschalten oder dimmen sperrt den Melder, „Licht aus“ gibt ihn wieder frei'],
+                    ['type' => 'NumberSpinner', 'name' => 'HandRelease', 'caption' => 'Automatisch freigeben und Licht ausschalten, wenn keine Bewegung mehr war seit (0 = nie)', 'suffix' => 'Minuten', 'minimum' => 0, 'maximum' => 720],
+                    ['type' => 'CheckBox', 'name' => 'HandBlind', 'caption' => 'Melder meldet während der Sperre keine Bewegung: Freigabezeit ab dem letzten Schalten zählen'],
+                    ['type' => 'List', 'name' => 'HandLamps', 'caption' => 'Nur diese Lampen beachten (leer = alle Lampen des Raums)', 'add' => true, 'delete' => true, 'rowCount' => 3, 'columns' => [
+                        ['caption' => 'Lampe', 'name' => 'Key', 'width' => 'auto', 'add' => '', 'edit' => ['type' => 'Select', 'options' => $this->lampOptions()]]
+                    ]],
+                    ['type' => 'Label', 'caption' => 'Beachtet werden die Lampen-Listen, die Szenen-Kachel, die Status-Zentrale und die eingetragene Taster-Adresse. Was der Melder selbst schaltet, zählt nicht.']
+                ]],
                 ['type' => 'Label', 'caption' => 'Was bei Bewegung geschaltet wird (Szenen oder Lampen, je Uhrzeit), stellst du direkt in der Kachel ein. Lampen kommen aus deinen Lampen-Listen, Szenen aus der Symcon-Szenensteuerung.']
             ],
             'actions'  => [
@@ -159,7 +191,7 @@ class Bewegungsmelder extends IPSModule
     }
 
     /**
-     * Idents: "Locked" (Statusvariable), "lock" (Minuten: 0 = frei, -1 = dauerhaft), "rules" (JSON),
+     * Idents: "Locked" (Statusvariable), "lock" (Minuten: 0 = frei, -1 = dauerhaft), "rules" (JSON), "settings" (JSON),
      *         "check", "off", "query"
      */
     public function RequestAction($Ident, $Value)
@@ -176,6 +208,9 @@ class Bewegungsmelder extends IPSModule
                 return;
             case 'rules':
                 $this->SetRules(is_string($Value) ? $Value : json_encode($Value));
+                return;
+            case 'settings':
+                $this->SetDetector(is_string($Value) ? $Value : json_encode($Value));
                 return;
             case 'check':
                 $this->check();
@@ -196,9 +231,120 @@ class Bewegungsmelder extends IPSModule
         throw new Exception('Ungültiger Ident: ' . $Ident);
     }
 
+    /**
+     * Von Hand geschaltet (BWM_Manual), wird von Lampen-Liste, Szenen und Status-Zentrale aufgerufen.
+     * Keys: JSON-Liste der Lampen, z. B. ["L12345_0"]; On: true = an oder gedimmt, false = aus
+     */
+    public function Manual(string $Keys, bool $On): void
+    {
+        if (!$this->ReadPropertyBoolean('HandLock')) {
+            return;
+        }
+        $watched = $this->handKeys();
+        $keys = array_values(array_intersect($watched, array_map('strval', json_decode($Keys, true) ?: [])));
+        if (!$keys) {
+            return;
+        }
+        // gerade ausgeschaltete Lampen merken: die Rückmeldung vom Bus kommt erst etwas später
+        $off = array_filter(json_decode($this->GetBuffer('HandOff') ?: '[]', true) ?: [], fn($t) => time() - $t < 15);
+        foreach ($keys as $k) {
+            if ($On) {
+                unset($off[$k]);
+            } else {
+                $off[$k] = time();
+            }
+        }
+        $this->SetBuffer('HandOff', json_encode($off));
+        if (!$On) {
+            $states = $this->lightStates();
+            $rest = array_filter($watched, fn($k) => !isset($off[$k]) && ($states[$k]['on'] ?? false) === true);
+            if ($rest) {
+                $On = true;     // nur ein Teil ist aus, der Rest leuchtet weiter: bleibt Handbetrieb
+            }
+        }
+        $this->onHand($On);
+    }
+
+    private function onHand(bool $on): void
+    {
+        if (!$this->ReadPropertyBoolean('HandLock')) {
+            return;
+        }
+        if ($on) {
+            if ($this->isLocked() && $this->ReadAttributeString('LockBy') === '') {
+                return;         // in der Kachel gewählte Sperre bleibt, wie sie ist
+            }
+            $this->WriteAttributeInteger('LockAt', time());
+            if ($this->ReadAttributeInteger('LockUntil') !== -1) {
+                $this->Lock(-1);
+            }
+            $this->WriteAttributeString('LockBy', 'hand');
+            $this->push();
+        } elseif ($this->isLocked()) {
+            // „Aus“ gibt frei, mit kurzer Pause zum Verlassen des Raums (die Uhr prüft alle 20 s)
+            $this->WriteAttributeString('LockBy', 'off');
+            $this->WriteAttributeInteger('LockUntil', time() + 20);
+            $this->push();
+        }
+    }
+
+    // Lampen, deren Schalten von Hand zählt
+    private function handKeys(): array
+    {
+        $all = array_keys($this->lightStates());
+        $only = array_filter(array_map(fn($r) => (string)($r['Key'] ?? ''), json_decode($this->ReadPropertyString('HandLamps'), true) ?: []));
+        return $only ? array_values(array_intersect($all, $only)) : $all;
+    }
+
+    private function lampOptions(): array
+    {
+        $out = [['caption' => 'Bitte wählen', 'value' => '']];
+        foreach ($this->lightStates() as $k => $l) {
+            $out[] = ['caption' => $l['room'] . ': ' . $l['name'], 'value' => $k];
+        }
+        return $out;
+    }
+
+    // Freigabezeit nach Handbedienung in Minuten: aus der Kachel, sonst aus der Instanz
+    private function handMinutes(): int
+    {
+        return $this->tuned('HandMin', 'HandRelease');
+    }
+
+    // Handbetrieb beenden, wenn lange niemand da war; das von Hand eingeschaltete Licht geht dabei aus
+    private function checkHand(): void
+    {
+        $blind = $this->ReadPropertyBoolean('HandBlind');
+        if (!$blind && $this->motionNow() === true) {
+            $this->WriteAttributeInteger('Seen', time());
+            return;
+        }
+        $min = $this->handMinutes();
+        if ($this->ReadAttributeString('LockBy') !== 'hand' || !$this->isLocked() || $min <= 0) {
+            return;
+        }
+        $since = $this->ReadAttributeInteger('LockAt');
+        if (!$blind) {
+            $since = max($since, $this->ReadAttributeInteger('Seen'), $this->ReadAttributeInteger('LastMotion'));
+        }
+        if (time() - $since < $min * 60) {
+            return;
+        }
+        $states = $this->lightStates();
+        foreach ($this->handKeys() as $k) {
+            if (($states[$k]['on'] ?? false) === true) {
+                [$ll, $i] = $this->lightKey($k);
+                IPS_RequestAction($ll, 'autoswitch_' . $i, false);
+            }
+        }
+        $this->WriteAttributeString('Active', '');
+        $this->Lock(0);
+    }
+
     // Automatik sperren (BWM_Lock): Minuten, 0 = freigeben, -1 = dauerhaft
     public function Lock(int $Minutes): void
     {
+        $this->WriteAttributeString('LockBy', '');
         if ($Minutes === 0) {
             $this->WriteAttributeInteger('LockUntil', 0);
             $this->sendLock(false);
@@ -229,6 +375,41 @@ class Bewegungsmelder extends IPSModule
             $out[] = $this->cleanRule((array)$r, $i);
         }
         $this->WriteAttributeString('Rules', json_encode($out));
+        $this->push();
+    }
+
+    /**
+     * Nachlaufzeit und Helligkeitsschwelle setzen (BWM_SetDetector), JSON:
+     *   {"luxMax": 40, "handMin": 30, "items": [{"i": 0, "after": 180, "limit": 60}]}
+     * luxMax gilt für „Nur wenn es dunkel ist“ in den Zeitfenstern. after (Sekunden) und limit (Lux) gehen
+     * an den Melder Nr. i (Reihenfolge der Instanz, ab 0). Was fehlt, bleibt unverändert.
+     */
+    public function SetDetector(string $Settings): void
+    {
+        $in = json_decode($Settings, true);
+        if (!is_array($in)) {
+            throw new Exception('Ungültige Einstellungen');
+        }
+        if (isset($in['luxMax']) && is_numeric($in['luxMax'])) {
+            $this->WriteAttributeString('LuxMax', json_encode(['v' => max(0, min(2000, (int)$in['luxMax'])), 'p' => $this->ReadPropertyInteger('LuxThreshold')]));
+        }
+        if (isset($in['handMin']) && is_numeric($in['handMin'])) {
+            $this->WriteAttributeString('HandMin', json_encode(['v' => max(0, min(720, (int)$in['handMin'])), 'p' => $this->ReadPropertyInteger('HandRelease')]));
+        }
+        $items = $this->listItems();
+        $range = ['after' => [10, 65000], 'limit' => [1, 2000]];
+        foreach (is_array($in['items'] ?? null) ? $in['items'] : [] as $row) {
+            $it = $items[(int)($row['i'] ?? -1)] ?? null;
+            if ($it === null) {
+                continue;
+            }
+            foreach ($range as $role => [$min, $max]) {
+                $id = isset($row[$role]) && is_numeric($row[$role]) ? $this->listVid($it, $role) : 0;
+                if ($id > 0) {
+                    $this->listSend($id, max($min, min($max, (int)$row[$role])));
+                }
+            }
+        }
         $this->push();
     }
 
@@ -343,7 +524,7 @@ class Bewegungsmelder extends IPSModule
         }
         if ($r['dark']) {
             $lux = $this->lux();
-            if ($lux !== null && $lux > $this->ReadPropertyInteger('LuxThreshold')) {
+            if ($lux !== null && $lux > $this->luxMax()) {
                 $this->SetBuffer('Skipped', json_encode(['t' => time(), 'why' => 'hell']));
                 $this->SendDebug('Bewegung', 'zu hell (' . $lux . ' lx)', 0);
                 return;
@@ -373,9 +554,9 @@ class Bewegungsmelder extends IPSModule
             foreach ($keys as $k) {
                 [$ll, $i] = $this->lightKey($k);
                 if ($r['act']['level'] < 100 && $states[$k]['dimmable']) {
-                    IPS_RequestAction($ll, 'dim_' . $i, $r['act']['level']);
+                    IPS_RequestAction($ll, 'autodim_' . $i, $r['act']['level']);
                 } else {
-                    IPS_RequestAction($ll, 'switch_' . $i, true);
+                    IPS_RequestAction($ll, 'autoswitch_' . $i, true);
                 }
             }
         }
@@ -405,7 +586,7 @@ class Bewegungsmelder extends IPSModule
                 foreach ($a['lights'] as $k) {
                     [$ll, $i] = $this->lightKey($k);
                     if (IPS_InstanceExists($ll)) {
-                        IPS_RequestAction($ll, 'switch_' . $i, false);
+                        IPS_RequestAction($ll, 'autoswitch_' . $i, false);
                     }
                 }
                 break;
@@ -426,6 +607,7 @@ class Bewegungsmelder extends IPSModule
         if ($until > 0 && time() >= $until) {
             $this->Lock(0);
         }
+        $this->checkHand();
         $this->listRefreshMissing();
         $this->push();
     }
@@ -489,6 +671,46 @@ class Bewegungsmelder extends IPSModule
         if ($this->GetValue('Motion') !== $m) {
             $this->SetValue('Motion', $m);
         }
+    }
+
+    // Schwelle für „Nur wenn es dunkel ist“: aus der Kachel, sonst aus der Instanz.
+    // Wird der Wert danach in der Instanz geändert, gilt wieder die Instanz.
+    private function luxMax(): int
+    {
+        return $this->tuned('LuxMax', 'LuxThreshold');
+    }
+
+    private function tuned(string $attribute, string $property): int
+    {
+        $p = $this->ReadPropertyInteger($property);
+        $a = json_decode($this->ReadAttributeString($attribute) ?: 'null', true);
+        return is_array($a) && isset($a['v'], $a['p']) && (int)$a['p'] === $p ? (int)$a['v'] : $p;
+    }
+
+    private function luxInfo(): string
+    {
+        return $this->luxMax() !== $this->ReadPropertyInteger('LuxThreshold')
+            ? 'In der Kachel sind zurzeit ' . $this->luxMax() . ' Lux eingestellt. Änderst du den Wert hier, gilt wieder dieser.'
+            : 'Die Schwelle lässt sich auch in der Kachel einstellen.';
+    }
+
+    // Melder, deren Nachlaufzeit oder Schwelle über den Bus einstellbar ist (null = noch kein Wert bekannt)
+    private function detectorSettings(): array
+    {
+        $out = [];
+        foreach ($this->listItems() as $i => $it) {
+            $row = ['i' => $i, 'name' => trim((string)($it['Name'] ?? '')) ?: 'Melder ' . ($i + 1)];
+            foreach (['after', 'limit'] as $role) {
+                if ($this->listVid($it, $role) > 0) {
+                    $v = $this->listRead($it, $role);
+                    $row[$role] = $v === null ? null : (int)round((float)$v);
+                }
+            }
+            if (count($row) > 2) {
+                $out[] = $row;
+            }
+        }
+        return $out;
     }
 
     // dunkelster Wert aller Melder mit Helligkeit
@@ -668,12 +890,15 @@ class Bewegungsmelder extends IPSModule
             'lastMotion' => $this->ReadAttributeInteger('LastMotion'),
             'locked'     => $this->isLocked(),
             'lockUntil'  => $this->ReadAttributeInteger('LockUntil'),
+            'lockBy'     => $this->ReadAttributeString('LockBy'),
+            'handMin'    => $this->ReadPropertyBoolean('HandLock') ? $this->handMinutes() : null,
             'active'     => $a ? ['rule' => $a['rule'], 'name' => $a['name'], 'offAt' => (int)$this->GetBuffer('OffAt') ?: null, 'off' => $a['off']['t'], 'after' => $a['after']] : null,
             'skipped'    => $skipped && time() - $skipped['t'] < 600 ? $skipped : null,
             'rules'      => $this->rules(),
             'current'    => $cur['id'] ?? null,
             'lux'        => $this->lux(),
-            'luxMax'     => $this->ReadPropertyInteger('LuxThreshold'),
+            'luxMax'     => $this->luxMax(),
+            'settings'   => $this->detectorSettings(),
             'pulseOnly'  => $this->ReadPropertyBoolean('PulseOnly'),
             'scenes'     => $ch['scenes'],
             'rooms'      => $ch['rooms'],

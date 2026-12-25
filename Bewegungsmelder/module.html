@@ -64,6 +64,13 @@
   .tag { display:inline-block; font-size:11px; background:#fff; border-radius:6px; padding:0 6px; margin-left:4px; color:var(--sub); }
   .add { border:1px dashed #c8d1dd; background:none; border-radius:14px; padding:10px; color:var(--mc); font-weight:500; font-size:13px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px; flex:none; }
   .add svg { width:16px; height:16px; }
+  .setb { border:1px solid var(--line); background:#fff; border-radius:14px; padding:10px 12px; color:var(--txt); font-size:13px; cursor:pointer; display:flex; align-items:center; gap:8px; flex:none; text-align:left; }
+  .setb svg { width:16px; height:16px; flex:none; color:var(--sub); }
+  .setb span { flex:1; }
+  .setb small { color:var(--sub); font-size:12px; }
+  .srow { display:flex; align-items:center; gap:10px; margin-top:8px; font-size:14px; flex-wrap:wrap; }
+  .srow > span { flex:1; min-width:110px; }
+  .srow small { display:block; font-size:11px; color:var(--sub); }
   .hint { font-size:12px; color:var(--sub); text-align:center; }
 
   /* Popups */
@@ -135,9 +142,9 @@
   html[data-density=compact] .rule { padding:8px 10px 8px 14px; }
   html[data-density=compact] .stat { padding:8px 10px; }
   html[data-density=compact] .sico { width:38px; height:38px; }
-  html[data-density=summary] .tl, html[data-density=summary] .rules, html[data-density=summary] .add, html[data-density=summary] .hint { display:none !important; }
+  html[data-density=summary] .tl, html[data-density=summary] .rules, html[data-density=summary] .add, html[data-density=summary] .setb, html[data-density=summary] .hint { display:none !important; }
   html[data-density=summary] .wrap, html[data-density=mini] .wrap { justify-content:safe center; }
-  html[data-density=mini] .tl, html[data-density=mini] .rules, html[data-density=mini] .add, html[data-density=mini] .hint, html[data-density=mini] .now, html[data-density=mini] .sv small { display:none !important; }
+  html[data-density=mini] .tl, html[data-density=mini] .rules, html[data-density=mini] .add, html[data-density=mini] .setb, html[data-density=mini] .hint, html[data-density=mini] .now, html[data-density=mini] .sv small { display:none !important; }
   html[data-density=mini] .stat { padding:8px 10px; gap:8px; }
   html[data-density=mini] .sico { width:34px; height:34px; }
   html[data-density=mini] .sv b { font-size:15px; }
@@ -180,6 +187,7 @@
   <div class="tl" id="tl"><div class="bar" id="bar"></div><div class="ticks"><span>0</span><span>6</span><span>12</span><span>18</span><span>24 Uhr</span></div></div>
   <div class="rules" id="rules"></div>
   <button class="add" id="add"></button>
+  <button class="setb" id="setBtn"></button>
   <div class="hint" id="hint"></div>
 </div>
 
@@ -195,6 +203,15 @@
       <button data-m="-1">Dauerhaft <small>bis zur Freigabe</small></button>
     </div>
     <div class="rowx"><span class="sp"></span><button class="act-btn" id="lockNo">Abbrechen</button></div>
+  </div>
+</div>
+
+<div class="pop" id="setPop">
+  <div class="box wide">
+    <h3>Zeiten und Helligkeit</h3>
+    <div id="setBody"></div>
+    <div class="err" id="setErr"></div>
+    <div class="rowx"><span class="sp"></span><button class="act-btn" id="setNo">Abbrechen</button><button class="act-btn pri" id="setYes">Speichern</button></div>
   </div>
 </div>
 
@@ -252,6 +269,7 @@
     if (pendingRules && Date.now() - pendingRules.t < 3000) s.rules = pendingRules.rules;
     else pendingRules = null;
     // fehlende Angaben ergänzen, damit Anzeige und Bearbeiten immer funktionieren
+    s.settings = Array.isArray(s.settings) ? s.settings : [];
     s.rooms = Array.isArray(s.rooms) ? s.rooms : []; s.scenes = Array.isArray(s.scenes) ? s.scenes : [];
     s.rules = (Array.isArray(s.rules) ? s.rules : []).map(r => Object.assign({}, r, {
       act: Object.assign({ t: 'none', scene: '', lights: [], level: 100 }, r.act || {}),
@@ -265,6 +283,7 @@
   const nowMin = () => (s.nowMin + Math.floor((Date.now() - recvAt) / 60000)) % 1440;
   const hm = ts => { const d = new Date(ts * 1000); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
   const ago = ts => { const d = nowTs() - ts; return d < 60 ? 'gerade eben' : d < 3600 ? 'vor ' + Math.floor(d / 60) + ' min' : d < 86400 ? 'vor ' + Math.floor(d / 3600) + ' h' : 'vor ' + Math.floor(d / 86400) + ' Tagen'; };
+  const minText = m => m >= 60 && m % 60 === 0 ? m / 60 + ' h' : m + ' min';
   const mmss = sec => sec >= 60 ? Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0') + ' min' : sec + ' s';
   const sceneName = key => {
     const [id, n] = String(key || '').split('_').map(Number);
@@ -313,7 +332,9 @@
     let cls = '', ic = 'info', html = '';
     if (s.locked) {
       cls = 'lock'; ic = 'lock';
-      html = s.lockUntil === -1 ? '<b>Gesperrt</b> bis zur Freigabe – Bewegung schaltet nichts.' : '<b>Gesperrt bis ' + hm(s.lockUntil) + ' Uhr</b> – Bewegung schaltet nichts.';
+      html = s.lockBy === 'hand' ? '<b>Von Hand geschaltet</b> – der Melder ist gesperrt. ' + (s.handMin ? 'Frei mit „Licht aus“ oder nach ' + minText(s.handMin) + ' ohne Bewegung.' : 'Frei mit „Licht aus“.')
+        : s.lockBy === 'off' ? '<b>Licht aus</b> – der Melder ist gleich wieder frei.'
+        : s.lockUntil === -1 ? '<b>Gesperrt</b> bis zur Freigabe – Bewegung schaltet nichts.' : '<b>Gesperrt bis ' + hm(s.lockUntil) + ' Uhr</b> – Bewegung schaltet nichts.';
     } else if (s.active) {
       cls = 'act'; ic = 'bulb';
       const left = s.active.offAt ? Math.max(0, s.active.offAt - now) : null;
@@ -364,6 +385,10 @@
     });
     $('add').innerHTML = svg('plus') + 'Zeitfenster hinzufügen';
     $('add').style.display = s.rules.length >= s.maxRules ? 'none' : '';
+    const hand = typeof s.handMin === 'number';
+    const hasSet = s.settings.length || s.lux !== null || hand;
+    $('setBtn').style.display = hasSet ? '' : 'none';
+    if (hasSet) $('setBtn').innerHTML = svg('timer') + '<span>Zeiten und Helligkeit</span>' + (s.lux !== null ? '<small>jetzt ' + Math.round(s.lux) + ' lx</small>' : '');
     $('hint').textContent = s.rules.some((r, i) => i > 0 && overlaps(i)) ? 'Überschneiden sich Zeitfenster, gilt das obere.' : !s.rules.length ? 'Ohne Zeitfenster schaltet Bewegung nichts.' : '';
     if (s.active && s.active.offAt || s.lastMotion) later(s.active && s.active.offAt ? 1000 : 20000);
   }
@@ -384,7 +409,7 @@
   function moveUp(i) { const r = [...s.rules]; [r[i - 1], r[i]] = [r[i], r[i - 1]]; saveRules(r); }
 
   // ---------- Sperren ----------
-  $('lockBtn').onclick = () => { if (s.locked) { s.locked = false; requestAction('lock', 0); render(); } else $('lockPop').classList.add('show'); };
+  $('lockBtn').onclick = () => { if (s.locked) { s.locked = false; s.lockBy = ''; requestAction('lock', 0); render(); } else $('lockPop').classList.add('show'); };
   $('lockNo').onclick = () => $('lockPop').classList.remove('show');
   document.querySelectorAll('.lockopts button').forEach(b => b.onclick = () => {
     let m = b.dataset.m;
@@ -392,10 +417,72 @@
       const cur = nowMin(); m = (cur < 360 ? 360 - cur : 1440 - cur + 360);
     }
     $('lockPop').classList.remove('show');
-    s.locked = true; s.lockUntil = +m === -1 ? -1 : nowTs() + (+m) * 60;
+    s.locked = true; s.lockBy = ''; s.lockUntil = +m === -1 ? -1 : nowTs() + (+m) * 60;
     requestAction('lock', +m);
     render();
   });
+
+  // ---------- Nachlaufzeit und Helligkeitsschwelle ----------
+  const SECS = [10, 30, 60, 90, 120, 180, 240, 300, 420, 600, 900, 1200, 1800, 2700, 3600];
+  const MINS = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 360, 720];
+  const LUXS = [5, 10, 15, 20, 30, 40, 50, 60, 80, 100, 150, 200, 300, 500, 1000];
+  const secText = v => v === null ? '–' : v < 60 ? v + ' s' : (v % 60 ? Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0') : v / 60) + ' min';
+  const luxText = v => v === null ? '–' : v + ' lx';
+  let sd = null;
+  function setRow(box, title, sub, list, start, text, get, put) {
+    const d = document.createElement('div'); d.className = 'srow';
+    d.innerHTML = '<span></span><div class="step"><button aria-label="weniger">−</button><b></b><button aria-label="mehr">+</button></div>';
+    d.firstChild.textContent = title;
+    if (sub) { const m = document.createElement('small'); m.textContent = sub; d.firstChild.appendChild(m); }
+    const [a, b] = d.querySelectorAll('button'), t = d.querySelector('b');
+    const show = () => { t.textContent = text(get()); };
+    a.onclick = () => { const c = get(); put(c === null ? start : [...list].reverse().find(v => v < c) || list[0]); show(); };
+    b.onclick = () => { const c = get(); put(c === null ? start : list.find(v => v > c) || list[list.length - 1]); show(); };
+    show(); box.appendChild(d);
+  }
+  function openSet() {
+    sd = { luxMax: s.luxMax, handMin: s.handMin, items: s.settings.map(x => Object.assign({}, x)) };
+    const box = $('setBody'); box.innerHTML = '';
+    const head = t => { const h = document.createElement('div'); h.className = 'fl'; h.textContent = t; box.appendChild(h); };
+    if (s.lux !== null) {
+      head('Zeitfenster dieser Kachel');
+      setRow(box, 'Dunkel heißt höchstens', 'jetzt ' + Math.round(s.lux) + ' lx, gilt bei „Nur wenn es dunkel ist“', LUXS, 30, luxText, () => sd.luxMax, v => { sd.luxMax = v; });
+    }
+    if (typeof s.handMin === 'number') {
+      head('Nach dem Schalten von Hand');
+      setRow(box, 'Automatik wieder an nach', 'so lange ohne Bewegung, das Licht geht dann aus', MINS, 30, v => v ? minText(v) : 'nie', () => sd.handMin, v => { sd.handMin = v; });
+    }
+    sd.items.forEach(x => {
+      head('Melder „' + x.name + '“');
+      if ('after' in x) setRow(box, 'Licht bleibt an für', 'nach der letzten Bewegung', SECS, 120, secText, () => x.after, v => { x.after = v; });
+      if ('limit' in x) setRow(box, 'Schaltet ein bis', 'bei mehr Helligkeit bleibt das Licht aus', LUXS, 60, luxText, () => x.limit, v => { x.limit = v; });
+    });
+    if (sd.items.length) {
+      const n = document.createElement('div'); n.className = 'note2';
+      n.textContent = 'Diese Werte stellt der Melder selbst um. „–“ heißt: Der Melder nutzt noch seinen Wert aus der ETS. Nach dem Programmieren in der ETS gelten wieder die ETS-Werte.';
+      box.appendChild(n);
+    }
+    $('setPop').classList.add('show');
+  }
+  $('setBtn').onclick = openSet;
+  $('setNo').onclick = () => $('setPop').classList.remove('show');
+  $('setYes').onclick = () => {
+    // nur Geändertes senden
+    const out = {}, items = [];
+    if (sd.luxMax !== s.luxMax) out.luxMax = sd.luxMax;
+    if (sd.handMin !== s.handMin) out.handMin = sd.handMin;
+    sd.items.forEach(x => {
+      const o = s.settings.find(y => y.i === x.i) || {}, row = { i: x.i };
+      ['after', 'limit'].forEach(k => { if (k in x && x[k] !== null && x[k] !== o[k]) row[k] = x[k]; });
+      if (Object.keys(row).length > 1) items.push(row);
+    });
+    if (items.length) out.items = items;
+    $('setPop').classList.remove('show');
+    if (!Object.keys(out).length) return;
+    s.luxMax = sd.luxMax; s.handMin = sd.handMin; s.settings = sd.items;
+    requestAction('settings', JSON.stringify(out));
+    render();
+  };
 
   // ---------- Zeitfenster bearbeiten ----------
   $('add').onclick = () => openEdit(-1);
@@ -512,7 +599,7 @@
     $('edit').classList.remove('show');
   };
   // Tippen daneben schließt
-  ['edit', 'lockPop'].forEach(id => $(id).addEventListener('click', e => { if (e.target === $(id)) $(id).classList.remove('show'); }));
+  ['edit', 'lockPop', 'setPop'].forEach(id => $(id).addEventListener('click', e => { if (e.target === $(id)) $(id).classList.remove('show'); }));
 
   // ---------- anpassungsfähige Ansicht (iPhone / iPad / Browser) ----------
   // Dichte gemessen: voll → Zeitfenster einzeilig → nur Zustand und Sperre (Einstellungen dann über ⤢).

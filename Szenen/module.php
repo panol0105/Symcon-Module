@@ -125,8 +125,36 @@ class Szenen extends IPSModule
         $ok = function_exists('SZS_CallScene')
             ? (bool)SZS_CallScene($SceneControl, $Number)
             : $this->viaVariable($SceneControl, $Number, 2);
+        $this->tellLamps($SceneControl);
         $this->push();
         return $ok;
+    }
+
+    // Lampen-Listen melden, dass ihre Lampen per Szene geschaltet wurden (für die Handsperre der Bewegungsmelder)
+    private function tellLamps(int $SceneControl): void
+    {
+        if (!function_exists('LL_Manual')) {
+            return;
+        }
+        try {
+            $ids = [];
+            $on = false;
+            foreach (json_decode((string)@IPS_GetProperty($SceneControl, 'Targets'), true) ?: [] as $t) {
+                $id = (int)($t['VariableID'] ?? 0);
+                if ($id > 1 && IPS_VariableExists($id)) {
+                    $ids[] = $id;
+                    $v = GetValue($id);
+                    $on = $on || (is_string($v) ? false : (float)$v > 0);
+                }
+            }
+            if ($ids) {
+                foreach (IPS_GetInstanceListByModuleID('{4E8B2D17-6C3A-4A90-B5F1-92D7E0C4A622}') as $ll) {
+                    LL_Manual($ll, json_encode($ids), $on);
+                }
+            }
+        } catch (Throwable $e) {
+            $this->SendDebug('Szene', $e->getMessage(), 0);     // der Szenenaufruf selbst darf daran nie scheitern
+        }
     }
 
     // Aktuelle Werte in Szene speichern (SZN_SaveScene)

@@ -103,6 +103,11 @@ class LampenListe extends IPSModule
             return;
         }
         [$type, $idx] = explode('_', $Ident);
+        // „auto…“: vom Bewegungsmelder geschaltet, zählt nicht als Handbedienung
+        $auto = strpos($type, 'auto') === 0;
+        if ($auto) {
+            $type = substr($type, 4);
+        }
         $lamps = $this->getLamps();
         if (!isset($lamps[(int)$idx])) {
             return;
@@ -134,6 +139,40 @@ class LampenListe extends IPSModule
                     $this->send($this->ctrl($l, 'Color'), (int)hexdec(ltrim((string)$Value, '#')));
                 }
                 break;
+        }
+        if (!$auto) {
+            $on = $type === 'switch' ? (bool)$Value : ($type === 'dim' ? (float)$Value > 0 : true);
+            $this->tellDetectors(['L' . $this->InstanceID . '_' . (int)$idx], $on);
+        }
+    }
+
+    // Lampen wurden über ihre Variablen von Hand geschaltet, z. B. durch eine Szene (LL_Manual). VariableIDs: JSON-Liste
+    public function Manual(string $VariableIDs, bool $On): void
+    {
+        $ids = array_map('intval', json_decode($VariableIDs, true) ?: []);
+        $keys = [];
+        foreach ($this->getLamps() as $i => $l) {
+            if (array_intersect([$this->ctrl($l, 'Switch'), $this->ctrl($l, 'Dim')], $ids)) {
+                $keys[] = 'L' . $this->InstanceID . '_' . $i;
+            }
+        }
+        if ($keys) {
+            $this->tellDetectors($keys, $On);
+        }
+    }
+
+    // Bewegungsmelder über die Handbedienung informieren (sie sperren sich, wenn das dort eingeschaltet ist)
+    private function tellDetectors(array $keys, bool $on): void
+    {
+        if (!function_exists('BWM_Manual')) {
+            return;
+        }
+        foreach (IPS_GetInstanceListByModuleID('{3288BDA6-4CDF-4296-9748-E4D87C8E39ED}') as $id) {
+            try {
+                BWM_Manual($id, json_encode($keys), $on);
+            } catch (Throwable $e) {
+                $this->SendDebug('Bewegungsmelder', $e->getMessage(), 0);   // Licht schalten darf daran nie scheitern
+            }
         }
     }
 

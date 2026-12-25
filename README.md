@@ -130,6 +130,14 @@ Die Lampen-Liste hat dafür drei neue Funktionen: `LL_GetLights`, `LL_GetVariabl
 - **Dunkelheit:** die Schwelle für „Nur wenn es dunkel ist“ in Lux. Ab 4.4 lässt sie sich auch in der Kachel einstellen. Änderst du den Wert danach in der Instanz, gilt wieder die Instanz.
 - **Nur 1-Telegramme:** Sendet der Melder nur „1“ und kein „0“, das Häkchen setzen. Die Nachlaufzeit zählt dann ab der letzten Meldung.
 
+- **Schalten von Hand (ab Version 4.5):** Das Häkchen „Licht von Hand einschalten oder dimmen sperrt den Melder …“ ist nach dem Update zunächst aus.
+  - **Sperren:** Wird Licht des Raums in der Lampen-Liste, der Szenen-Kachel oder der Status-Zentrale eingeschaltet oder gedimmt, sperrt sich der Melder. Für einen KNX-Taster trägst du seine Adresse beim Melder unter „GA Taster Licht ein/aus“ ein.
+  - **Freigeben:** „Licht aus“ gibt den Melder nach 20 bis 40 Sekunden wieder frei, damit man den Raum verlassen kann. Leuchten noch andere Lampen des Raums, bleibt er gesperrt.
+  - **Automatisch freigeben:** War die eingestellte Zeit niemand im Raum, geht das Licht aus und der Melder ist wieder frei. Jede Bewegung startet die Zeit neu. 0 = nie. Die Zeit ist auch in der Kachel einstellbar.
+  - **Melder ohne Meldung während der Sperre:** Manche KNX-Melder senden gesperrt keine Bewegung. Dann das Häkchen setzen, die Zeit zählt ab dem letzten Schalten.
+  - **Nur diese Lampen beachten:** nötig, wenn eine Lampen-Liste Lampen mehrerer Bereiche enthält, z. B. außen.
+  - Eine in der Kachel gewählte Sperre hat Vorrang vor „Licht ein“, „Licht aus“ gibt auch sie frei.
+
 **In der Kachel** (jederzeit, auch vom Handy):
 - **Zeitfenster:** z. B. Tag 6–22 und Nacht 22–6, frei wählbar und auch über Mitternacht. Die farbige Tagesleiste zeigt, welches Zeitfenster wann gilt. Überschneiden sich Zeitfenster, gilt das obere; mit dem Pfeil änderst du den Vorrang. Außerhalb aller Zeitfenster schaltet Bewegung nichts.
 - **Bei Bewegung:**
@@ -139,14 +147,14 @@ Die Lampen-Liste hat dafür drei neue Funktionen: `LL_GetLights`, `LL_GetVariabl
   
   Optional gilt das „nur wenn es dunkel ist“.
 - **Wenn keine Bewegung mehr:** Nach der Nachlaufzeit von 1 bis 120 Minuten wird ausgeschaltet, eine Szene aufgerufen (z. B. „Alles aus“) oder nichts getan.
-- **Nachlaufzeit und Helligkeit (ab Version 4.4):** Die Taste unter den Zeitfenstern erscheint, sobald ein Helligkeitswert oder eine der beiden Einstell-Adressen vorhanden ist.
+- **Zeiten und Helligkeit (ab Version 4.4):** Die Taste unter den Zeitfenstern erscheint, sobald ein Helligkeitswert oder eine der beiden Einstell-Adressen vorhanden ist.
   - „Dunkel heißt höchstens“ gilt für die Zeitfenster der Kachel.
   - „Licht bleibt an für“ und „Schaltet ein bis“ stellen den Melder selbst um. Das ist für Melder gedacht, die ihr Licht direkt über KNX schalten. „–“ heißt, dass noch kein Wert gesendet wurde und der Wert aus der ETS gilt. Nach dem Programmieren in der ETS gelten je nach Melder wieder die ETS-Werte.
 - **Sperren:** 30 Minuten, 1 Stunde, 3 Stunden, bis morgen 6 Uhr oder dauerhaft. Gesperrt schaltet Bewegung nichts, eingeschaltetes Licht bleibt an. Nach der Freigabe läuft die Nachlaufzeit.
 
 **Grundsatz „Hand geht vor“:** Ist das Licht bei Bewegung schon an, oder läuft die gewählte Szene schon, ändert der Melder nichts und schaltet später auch nicht aus. Ausgeschaltet wird nur, was der Melder selbst eingeschaltet hat.
 
-**Statusvariablen:** „Bewegung“ und „Sperre“. „Sperre“ ist schaltbar, z. B. für andere Automationen. Per Skript gibt es `BWM_Lock($id, Minuten)` (0 = frei, -1 = dauerhaft) und `BWM_SetRules($id, JSON)`. Ab 4.4 kommt `BWM_SetDetector($id, JSON)` dazu, z. B. `{"luxMax":40,"items":[{"i":0,"after":180,"limit":60}]}`.
+**Statusvariablen:** „Bewegung“ und „Sperre“. „Sperre“ ist schaltbar, z. B. für andere Automationen. Per Skript gibt es `BWM_Lock($id, Minuten)` (0 = frei, -1 = dauerhaft) und `BWM_SetRules($id, JSON)`. Ab 4.5 meldet `BWM_Manual($id, JSON-Liste der Lampen, true/false)` eine Handbedienung. Ab 4.4 kommt `BWM_SetDetector($id, JSON)` dazu, z. B. `{"luxMax":40,"items":[{"i":0,"after":180,"limit":60}]}`.
 
 **Uhrzeit:** Die Zeitfenster richten sich nach der Uhrzeit des Symcon-Servers. Läuft Symcon in Docker, muss die Zeitzone des Containers stimmen, z. B. `TZ=Europe/Berlin`. Die Tagesleiste zeigt mit dem Strich, welche Uhrzeit Symcon gerade hat.
 

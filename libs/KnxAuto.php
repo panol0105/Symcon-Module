@@ -202,13 +202,24 @@ trait KnxAuto
         foreach (IPS_GetChildrenIDs($this->InstanceID) as $c) {
             $o = IPS_GetObject($c);
             if ($o['ObjectType'] === 1 && strpos($o['ObjectIdent'], 'KNX_') === 0 && !isset($wanted[$o['ObjectIdent']])) {
-                IPS_DeleteInstance($c);
+                $this->knxDelete($c);
             }
         }
         foreach ($errors as $e) {
             $this->LogMessage($e, KL_ERROR);
         }
         return $errors;
+    }
+
+    // KNX-Instanz samt Variable entfernen (Symcon löscht keine Instanz, die noch Unterobjekte hat)
+    protected function knxDelete(int $iid): void
+    {
+        foreach (IPS_GetChildrenIDs($iid) as $c) {
+            if (IPS_VariableExists($c)) {
+                IPS_DeleteVariable($c);
+            }
+        }
+        IPS_DeleteInstance($iid);
     }
 
     protected function knxEnsure(string $ident, array $w, int $gateway): void
@@ -220,7 +231,7 @@ trait KnxAuto
         $guid = $this->knxModule((int)$w['dpt'], $gateway);
         $iid = $this->knxInstance($ident);
         if ($iid > 0 && IPS_GetInstance($iid)['ModuleInfo']['ModuleID'] !== $guid) {
-            IPS_DeleteInstance($iid);   // Datentyp geändert
+            $this->knxDelete($iid);     // Datentyp geändert
             $iid = 0;
         }
         if ($iid === 0) {
