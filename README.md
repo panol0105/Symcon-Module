@@ -125,8 +125,9 @@ Die Lampen-Liste hat dafür drei neue Funktionen: `LL_GetLights`, `LL_GetVariabl
 - **Melder:** einer oder mehrere Melder eines Bereichs. Es genügt Bewegung an einem Melder. Je Melder gibst du an:
   - die Gruppenadresse für Bewegung (DPT 1.001) oder eine vorhandene Variable,
   - optional die Helligkeit (DPT 9.004 Lux),
-  - optional die Sperr-Adresse am Melder. Sie wird beim Sperren mitgeschaltet, mit „0 = gesperrt“ umkehrbar.
-- **Dunkelheit:** die Schwelle für „Nur wenn es dunkel ist“ in Lux.
+  - optional die Sperr-Adresse am Melder. Sie wird beim Sperren mitgeschaltet, mit „0 = gesperrt“ umkehrbar,
+  - ab 4.4 optional die Adresse für die Nachlaufzeit am Melder (DPT 7.005, Sekunden) und für die Helligkeitsschwelle am Melder (DPT 9.004, Lux).
+- **Dunkelheit:** die Schwelle für „Nur wenn es dunkel ist“ in Lux. Ab 4.4 lässt sie sich auch in der Kachel einstellen. Änderst du den Wert danach in der Instanz, gilt wieder die Instanz.
 - **Nur 1-Telegramme:** Sendet der Melder nur „1“ und kein „0“, das Häkchen setzen. Die Nachlaufzeit zählt dann ab der letzten Meldung.
 
 **In der Kachel** (jederzeit, auch vom Handy):
@@ -138,11 +139,14 @@ Die Lampen-Liste hat dafür drei neue Funktionen: `LL_GetLights`, `LL_GetVariabl
   
   Optional gilt das „nur wenn es dunkel ist“.
 - **Wenn keine Bewegung mehr:** Nach der Nachlaufzeit von 1 bis 120 Minuten wird ausgeschaltet, eine Szene aufgerufen (z. B. „Alles aus“) oder nichts getan.
+- **Nachlaufzeit und Helligkeit (ab Version 4.4):** Die Taste unter den Zeitfenstern erscheint, sobald ein Helligkeitswert oder eine der beiden Einstell-Adressen vorhanden ist.
+  - „Dunkel heißt höchstens“ gilt für die Zeitfenster der Kachel.
+  - „Licht bleibt an für“ und „Schaltet ein bis“ stellen den Melder selbst um. Das ist für Melder gedacht, die ihr Licht direkt über KNX schalten. „–“ heißt, dass noch kein Wert gesendet wurde und der Wert aus der ETS gilt. Nach dem Programmieren in der ETS gelten je nach Melder wieder die ETS-Werte.
 - **Sperren:** 30 Minuten, 1 Stunde, 3 Stunden, bis morgen 6 Uhr oder dauerhaft. Gesperrt schaltet Bewegung nichts, eingeschaltetes Licht bleibt an. Nach der Freigabe läuft die Nachlaufzeit.
 
 **Grundsatz „Hand geht vor“:** Ist das Licht bei Bewegung schon an, oder läuft die gewählte Szene schon, ändert der Melder nichts und schaltet später auch nicht aus. Ausgeschaltet wird nur, was der Melder selbst eingeschaltet hat.
 
-**Statusvariablen:** „Bewegung“ und „Sperre“. „Sperre“ ist schaltbar, z. B. für andere Automationen. Per Skript gibt es `BWM_Lock($id, Minuten)` (0 = frei, -1 = dauerhaft) und `BWM_SetRules($id, JSON)`.
+**Statusvariablen:** „Bewegung“ und „Sperre“. „Sperre“ ist schaltbar, z. B. für andere Automationen. Per Skript gibt es `BWM_Lock($id, Minuten)` (0 = frei, -1 = dauerhaft) und `BWM_SetRules($id, JSON)`. Ab 4.4 kommt `BWM_SetDetector($id, JSON)` dazu, z. B. `{"luxMax":40,"items":[{"i":0,"after":180,"limit":60}]}`.
 
 **Uhrzeit:** Die Zeitfenster richten sich nach der Uhrzeit des Symcon-Servers. Läuft Symcon in Docker, muss die Zeitzone des Containers stimmen, z. B. `TZ=Europe/Berlin`. Die Tagesleiste zeigt mit dem Strich, welche Uhrzeit Symcon gerade hat.
 
